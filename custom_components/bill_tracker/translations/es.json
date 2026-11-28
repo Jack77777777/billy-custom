@@ -1,0 +1,224 @@
+{
+  "title": "Bill Tracker",
+  "config": {
+    "abort": {
+      "already_configured": "Bill Tracker ya está configurado."
+    },
+    "step": {
+      "user": {
+        "title": "Bill Tracker",
+        "description": "Crea la base de datos local de facturas y activa la tarjeta del panel."
+      }
+    }
+  },
+  "options": {
+    "abort": {
+      "not_setup": "Bill Tracker no está cargado. Reinicia Home Assistant e inténtalo de nuevo.",
+      "category_not_found": "El tipo de factura seleccionado ya no existe.",
+      "payer_not_found": "El pagador seleccionado ya no existe.",
+      "parser_not_setup": "El subsistema de análisis automático de Billy no está cargado. Reinicia Home Assistant e inténtalo de nuevo.",
+      "parser_not_found": "El parser seleccionado ya no existe.",
+      "custom_parser_not_found": "El parser seleccionado no es un parser personalizado."
+    },
+    "error": {
+      "invalid_category": "Comprueba los datos del tipo de factura. El nombre, la periodicidad, el pagador predeterminado o el color pueden no ser válidos.",
+      "category_in_use": "Este tipo de factura tiene historial y no se puede eliminar. Desactívalo en su lugar.",
+      "invalid_payer": "Comprueba el nombre del pagador y la cuota predeterminada. Puede que ya exista un pagador con ese nombre.",
+      "payer_in_use": "Este pagador está referenciado por facturas, valores predeterminados o liquidaciones. Desactívalo en su lugar.",
+      "parser_catalog_error": "Billy no ha podido descargar o validar el catálogo de parsers de billy-parser.",
+      "parser_install_error": "No se ha podido descargar o instalar el parser. Comprueba su checksum, esquema y compatibilidad con Billy.",
+      "custom_parser_error": "El parser YAML personalizado no es válido o utiliza una instrucción no compatible."
+    },
+    "step": {
+      "init": {
+        "title": "Ajustes de Bill Tracker",
+        "menu_options": {
+          "add_payer": "Añadir pagador",
+          "manage_payer": "Gestionar pagadores",
+          "add_category": "Añadir tipo de factura",
+          "manage_category": "Gestionar tipos de factura",
+          "automatic_parsing": "Análisis automático de facturas",
+          "done": "Listo",
+          "support": "Apoyar a Billy"
+        }
+      },
+      "automatic_parsing": {
+        "title": "Análisis automático de facturas",
+        "menu_options": {
+          "parser_sources": "Fuentes de correo electrónico",
+          "parser_manager": "Gestión de parsers",
+          "custom_parser": "Crear parser personalizado",
+          "parser_imports": "Facturas pendientes de revisión",
+          "init": "Atrás"
+        }
+      },
+      "parser_sources": {
+        "title": "Fuentes de correo electrónico",
+        "description": "Selecciona las entradas IMAP de Home Assistant que Billy puede observar. Billy primero comprueba los metadatos de remitente/asunto con los prefiltros de los parsers instalados y solo obtiene el cuerpo o el PDF cuando hay una coincidencia. No se envía nada al repositorio de parsers. Si no aparece ninguna entrada IMAP, añade primero la integración IMAP. Estado: {imap_status}.",
+        "data": {
+          "entry_ids": "Cuentas/carpetas IMAP permitidas"
+        }
+      },
+      "parser_refresh": {
+        "title": "Actualizar catálogo de parsers",
+        "description": "Descarga y valida el catálogo desde [billy-parser]({parser_project_url}). Los archivos YAML de los parsers solo se descargan cuando instalas uno explícitamente."
+      },
+      "parser_catalog": {
+        "title": "Catálogo de parsers",
+        "description": "Elige un parser para instalarlo o actualizarlo. Billy verifica el tamaño del archivo descargado, el checksum SHA-256, el ID del parser y la versión.",
+        "data": {
+          "parser_id": "Parser"
+        }
+      },
+      "parser_install": {
+        "title": "Instalar {name}",
+        "description": "Proveedor: {provider}. Asocia este parser a uno de tus tipos de factura de Billy. La importación automática está desactivada de forma predeterminada; si permanece desactivada, las facturas analizadas quedan pendientes de tu revisión.",
+        "data": {
+          "category_id": "Tipo de factura de Billy",
+          "enabled": "Activar parser",
+          "auto_import": "Importar automáticamente facturas verificadas"
+        }
+      },
+      "manage_parser": {
+        "title": "Parsers instalados",
+        "data": {
+          "parser_id": "Parser",
+          "action": "Acción"
+        }
+      },
+      "edit_parser": {
+        "title": "Configurar {name}",
+        "description": "La importación automática solo se ejecuta cuando el resultado del parser no presenta conflictos de verificación entre correo electrónico y PDF.",
+        "data": {
+          "category_id": "Tipo de factura de Billy",
+          "enabled": "Activar parser",
+          "auto_import": "Importar automáticamente facturas verificadas"
+        }
+      },
+      "delete_parser": {
+        "title": "Eliminar {name}",
+        "description": "Eliminar un parser no elimina las facturas que ya se hayan importado."
+      },
+      "custom_parser": {
+        "title": "Crear o actualizar un parser personalizado",
+        "description": "Pega un documento YAML con el esquema v1 de parser de Billy. Los parsers personalizados se validan con el mismo motor declarativo restringido que los parsers de la comunidad: sin Python, JavaScript, shell, acceso al sistema de archivos ni acceso arbitrario a la red.",
+        "data": {
+          "content": "YAML del parser",
+          "category_id": "Tipo de factura de Billy",
+          "enabled": "Activar parser",
+          "auto_import": "Importar automáticamente facturas verificadas"
+        }
+      },
+      "export_parser": {
+        "title": "Exportar {name}",
+        "description": "Puedes [descargar directamente el archivo YAML]({download_url}) y enviarlo manualmente a billy-parser si quieres compartirlo. El endpoint WebSocket `bill_tracker/parser/custom/export` también lo devuelve como contenido Base64."
+      },
+      "parser_imports": {
+        "title": "Facturas pendientes de revisión",
+        "description": "Aprueba una factura analizada para añadirla a Billy o ignórala. Si no hay opciones disponibles, la cola de revisión está vacía.",
+        "data": {
+          "import_id": "Factura analizada",
+          "action": "Acción"
+        }
+      },
+      "add_payer": {
+        "title": "Añadir pagador",
+        "description": "La cuota predeterminada se utiliza como peso cuando Billy divide automáticamente una factura entre los pagadores activos.",
+        "data": {
+          "name": "Nombre",
+          "share_percent": "Cuota predeterminada (%)",
+          "paypal_me": "Usuario o enlace de PayPal.Me",
+          "revolut": "Revtag de Revolut",
+          "venmo": "Usuario de Venmo",
+          "cashapp": "$Cashtag de Cash App",
+          "preferred_payment_method": "Método de pago preferido",
+          "enabled": "Usar para nuevas facturas"
+        }
+      },
+      "manage_payer": {
+        "title": "Gestionar pagador",
+        "data": {
+          "payer_id": "Pagador",
+          "action": "Acción"
+        }
+      },
+      "edit_payer": {
+        "title": "Editar pagador",
+        "description": "Desactivar un pagador conserva todo el historial, pero lo elimina de las nuevas divisiones automáticas.",
+        "data": {
+          "name": "Nombre",
+          "share_percent": "Cuota predeterminada (%)",
+          "paypal_me": "Usuario o enlace de PayPal.Me",
+          "revolut": "Revtag de Revolut",
+          "venmo": "Usuario de Venmo",
+          "cashapp": "$Cashtag de Cash App",
+          "preferred_payment_method": "Método de pago preferido",
+          "enabled": "Usar para nuevas facturas"
+        }
+      },
+      "delete_payer": {
+        "title": "Eliminar {name}",
+        "description": "Solo se puede eliminar un pagador que nunca haya sido referenciado."
+      },
+      "add_category": {
+        "title": "Añadir tipo de factura",
+        "description": "Elige la periodicidad, el pagador predeterminado, el color del gráfico y una unidad de consumo opcional. El consumo permite a Billy comparar cambios de proveedor/contrato mediante el coste por unidad.",
+        "data": {
+          "name": "Nombre",
+          "interval_months": "Periodicidad",
+          "default_payer_id": "Pagador predeterminado",
+          "color": "Color del gráfico (#RRGGBB)",
+          "enabled": "Mostrar en la lista de selección de facturas",
+          "consumption_unit": "Unidad de consumo (p. ej. kWh, m³)",
+          "default_provider": "Proveedor/empresa predeterminado",
+          "default_contract": "Contrato/plan predeterminado"
+        }
+      },
+      "manage_category": {
+        "title": "Gestionar tipo de factura",
+        "data": {
+          "category_id": "Tipo de factura",
+          "action": "Acción"
+        }
+      },
+      "edit_category": {
+        "title": "Editar tipo de factura",
+        "description": "El pagador predeterminado se preselecciona para las nuevas facturas. Define una unidad de consumo como kWh o m³ para activar las estimaciones de ahorro de contrato. Desactivar el tipo conserva su historial.",
+        "data": {
+          "name": "Nombre",
+          "interval_months": "Periodicidad",
+          "default_payer_id": "Pagador predeterminado",
+          "color": "Color del gráfico (#RRGGBB)",
+          "enabled": "Mostrar en la lista de selección de facturas",
+          "consumption_unit": "Unidad de consumo (p. ej. kWh, m³)",
+          "default_provider": "Proveedor/empresa predeterminado",
+          "default_contract": "Contrato/plan predeterminado"
+        }
+      },
+      "delete_category": {
+        "title": "Eliminar {name}",
+        "description": "Solo se pueden eliminar tipos de factura que no tengan historial."
+      },
+      "support": {
+        "title": "Apoyar a Billy",
+        "description": "Si Billy te resulta útil, puedes [⭐ dar una estrella al proyecto en GitHub]({project_url}) o [☕ invitarme a un café mediante PayPal.Me]({support_url}). Ambas opciones son totalmente voluntarias. ¡Gracias por usar Billy!"
+      },
+      "parser_manager": {
+        "title": "Gestión de parsers",
+        "description": "Abre la [página de gestión de parsers]({parser_manager_url}) para instalar, actualizar, configurar o eliminar parsers. Incluye filtros por país/estado, búsqueda, ordenación y avisos de parsers obsoletos."
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "total_bills": {
+        "name": "Facturas totales"
+      }
+    },
+    "update": {
+      "billy": {
+        "name": "Billy"
+      }
+    }
+  }
+}

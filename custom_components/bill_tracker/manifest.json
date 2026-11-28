@@ -1,0 +1,26 @@
+{
+  "domain": "bill_tracker",
+  "name": "Bill Tracker",
+  "after_dependencies": [
+    "imap"
+  ],
+  "codeowners": [
+    "@Jack77777777"
+  ],
+  "config_flow": true,
+  "dependencies": [
+    "frontend",
+    "http",
+    "lovelace",
+    "panel_custom"
+  ],
+  "documentation": "https://github.com/Jack77777777/billy-custom",
+  "integration_type": "service",
+  "iot_class": "local_push",
+  "issue_tracker": "https://github.com/Jack77777777/billy-custom/issues",
+  "requirements": [
+    "pypdf==6.16.1"
+  ],
+  "single_config_entry": true,
+  "version": "0.20.1"
+}

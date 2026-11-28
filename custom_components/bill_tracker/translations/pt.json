@@ -1,0 +1,224 @@
+{
+  "title": "Bill Tracker",
+  "config": {
+    "abort": {
+      "already_configured": "O Bill Tracker já está configurado."
+    },
+    "step": {
+      "user": {
+        "title": "Bill Tracker",
+        "description": "Crie a base de dados local de contas e ative o cartão do painel."
+      }
+    }
+  },
+  "options": {
+    "abort": {
+      "not_setup": "O Bill Tracker não está carregado. Reinicie o Home Assistant e tente novamente.",
+      "category_not_found": "O tipo de conta selecionado já não existe.",
+      "payer_not_found": "O pagador selecionado já não existe.",
+      "parser_not_setup": "O subsistema de parsing automático do Billy não está carregado. Reinicie o Home Assistant e tente novamente.",
+      "parser_not_found": "O parser selecionado já não existe.",
+      "custom_parser_not_found": "O parser selecionado não é um parser personalizado."
+    },
+    "error": {
+      "invalid_category": "Verifique os dados do tipo de conta. O nome, a recorrência, o pagador predefinido ou a cor podem ser inválidos.",
+      "category_in_use": "Este tipo de conta tem histórico e não pode ser eliminado. Desative-o em vez disso.",
+      "invalid_payer": "Verifique o nome do pagador e a quota predefinida. Já pode existir um pagador com esse nome.",
+      "payer_in_use": "Este pagador é utilizado por contas, valores predefinidos ou reembolsos. Desative-o em vez disso.",
+      "parser_catalog_error": "O Billy não conseguiu descarregar ou validar o catálogo de parsers do billy-parser.",
+      "parser_install_error": "Não foi possível descarregar ou instalar o parser. Verifique o checksum, o esquema e a compatibilidade com o Billy.",
+      "custom_parser_error": "O parser YAML personalizado é inválido ou utiliza uma instrução não suportada."
+    },
+    "step": {
+      "init": {
+        "title": "Definições do Bill Tracker",
+        "menu_options": {
+          "add_payer": "Adicionar pagador",
+          "manage_payer": "Gerir pagadores",
+          "add_category": "Adicionar tipo de conta",
+          "manage_category": "Gerir tipos de conta",
+          "automatic_parsing": "Parsing automático de contas",
+          "done": "Concluir",
+          "support": "Apoiar o Billy"
+        }
+      },
+      "automatic_parsing": {
+        "title": "Parsing automático de contas",
+        "menu_options": {
+          "parser_sources": "Fontes de e-mail",
+          "parser_manager": "Gestão de parsers",
+          "custom_parser": "Criar parser personalizado",
+          "parser_imports": "Contas à espera de revisão",
+          "init": "Voltar"
+        }
+      },
+      "parser_sources": {
+        "title": "Fontes de e-mail",
+        "description": "Selecione as entradas IMAP do Home Assistant que o Billy pode observar. Primeiro, o Billy verifica os metadados de remetente/assunto com os pré-filtros dos parsers instalados e só obtém o corpo da mensagem ou o PDF quando existe correspondência. Nada é enviado para o repositório de parsers. Se não existir nenhuma entrada IMAP, adicione primeiro a integração IMAP. Estado: {imap_status}.",
+        "data": {
+          "entry_ids": "Contas/pastas IMAP permitidas"
+        }
+      },
+      "parser_refresh": {
+        "title": "Atualizar catálogo de parsers",
+        "description": "Descarregue e valide o catálogo a partir de [billy-parser]({parser_project_url}). Os ficheiros YAML dos parsers só são descarregados quando instala um parser explicitamente."
+      },
+      "parser_catalog": {
+        "title": "Catálogo de parsers",
+        "description": "Escolha um parser para instalar ou atualizar. O Billy verifica o tamanho do ficheiro descarregado, o checksum SHA-256, o ID do parser e a versão.",
+        "data": {
+          "parser_id": "Parser"
+        }
+      },
+      "parser_install": {
+        "title": "Instalar {name}",
+        "description": "Fornecedor: {provider}. Associe este parser a um dos seus tipos de conta do Billy. A importação automática está desativada por predefinição; enquanto estiver desativada, as contas analisadas ficam à espera da sua revisão.",
+        "data": {
+          "category_id": "Tipo de conta do Billy",
+          "enabled": "Ativar parser",
+          "auto_import": "Importar automaticamente contas verificadas"
+        }
+      },
+      "manage_parser": {
+        "title": "Parsers instalados",
+        "data": {
+          "parser_id": "Parser",
+          "action": "Ação"
+        }
+      },
+      "edit_parser": {
+        "title": "Configurar {name}",
+        "description": "A importação automática só é executada quando o resultado do parser não apresenta conflitos de verificação entre e-mail e PDF.",
+        "data": {
+          "category_id": "Tipo de conta do Billy",
+          "enabled": "Ativar parser",
+          "auto_import": "Importar automaticamente contas verificadas"
+        }
+      },
+      "delete_parser": {
+        "title": "Remover {name}",
+        "description": "Remover um parser não elimina as contas que já foram importadas."
+      },
+      "custom_parser": {
+        "title": "Criar ou atualizar um parser personalizado",
+        "description": "Cole um documento YAML com o esquema v1 de parser do Billy. Os parsers personalizados são validados com o mesmo motor declarativo restrito dos parsers da comunidade: sem Python, JavaScript, shell, acesso ao sistema de ficheiros ou acesso arbitrário à rede.",
+        "data": {
+          "content": "YAML do parser",
+          "category_id": "Tipo de conta do Billy",
+          "enabled": "Ativar parser",
+          "auto_import": "Importar automaticamente contas verificadas"
+        }
+      },
+      "export_parser": {
+        "title": "Exportar {name}",
+        "description": "Pode [descarregar diretamente o ficheiro YAML]({download_url}) e enviá-lo manualmente para o billy-parser se o quiser partilhar. O endpoint WebSocket `bill_tracker/parser/custom/export` também o devolve como conteúdo Base64."
+      },
+      "parser_imports": {
+        "title": "Contas à espera de revisão",
+        "description": "Aprove uma conta analisada para a adicionar ao Billy ou ignore-a. Se não existirem opções, a fila de revisão está vazia.",
+        "data": {
+          "import_id": "Conta analisada",
+          "action": "Ação"
+        }
+      },
+      "add_payer": {
+        "title": "Adicionar pagador",
+        "description": "A quota predefinida é utilizada como peso quando o Billy divide automaticamente uma conta entre os pagadores ativos.",
+        "data": {
+          "name": "Nome",
+          "share_percent": "Quota predefinida (%)",
+          "paypal_me": "Nome de utilizador ou ligação PayPal.Me",
+          "revolut": "Revtag Revolut",
+          "venmo": "Utilizador Venmo",
+          "cashapp": "$Cashtag Cash App",
+          "preferred_payment_method": "Método de pagamento preferido",
+          "enabled": "Utilizar em novas contas"
+        }
+      },
+      "manage_payer": {
+        "title": "Gerir pagador",
+        "data": {
+          "payer_id": "Pagador",
+          "action": "Ação"
+        }
+      },
+      "edit_payer": {
+        "title": "Editar pagador",
+        "description": "Desativar um pagador mantém todo o histórico, mas remove-o das novas divisões automáticas.",
+        "data": {
+          "name": "Nome",
+          "share_percent": "Quota predefinida (%)",
+          "paypal_me": "Nome de utilizador ou ligação PayPal.Me",
+          "revolut": "Revtag Revolut",
+          "venmo": "Utilizador Venmo",
+          "cashapp": "$Cashtag Cash App",
+          "preferred_payment_method": "Método de pagamento preferido",
+          "enabled": "Utilizar em novas contas"
+        }
+      },
+      "delete_payer": {
+        "title": "Eliminar {name}",
+        "description": "Só pode ser eliminado um pagador que nunca tenha sido referenciado."
+      },
+      "add_category": {
+        "title": "Adicionar tipo de conta",
+        "description": "Escolha a recorrência, o pagador predefinido, a cor do gráfico e, opcionalmente, uma unidade de consumo. O consumo permite ao Billy comparar mudanças de fornecedor/contrato através do custo por unidade.",
+        "data": {
+          "name": "Nome",
+          "interval_months": "Recorrência",
+          "default_payer_id": "Pagador predefinido",
+          "color": "Cor do gráfico (#RRGGBB)",
+          "enabled": "Mostrar na lista de seleção de contas",
+          "consumption_unit": "Unidade de consumo (ex.: kWh, m³)",
+          "default_provider": "Fornecedor/empresa predefinido",
+          "default_contract": "Contrato/plano predefinido"
+        }
+      },
+      "manage_category": {
+        "title": "Gerir tipo de conta",
+        "data": {
+          "category_id": "Tipo de conta",
+          "action": "Ação"
+        }
+      },
+      "edit_category": {
+        "title": "Editar tipo de conta",
+        "description": "O pagador predefinido é pré-selecionado para novas contas. Defina uma unidade de consumo como kWh ou m³ para ativar estimativas de poupança de contrato. Desativar o tipo mantém o respetivo histórico.",
+        "data": {
+          "name": "Nome",
+          "interval_months": "Recorrência",
+          "default_payer_id": "Pagador predefinido",
+          "color": "Cor do gráfico (#RRGGBB)",
+          "enabled": "Mostrar na lista de seleção de contas",
+          "consumption_unit": "Unidade de consumo (ex.: kWh, m³)",
+          "default_provider": "Fornecedor/empresa predefinido",
+          "default_contract": "Contrato/plano predefinido"
+        }
+      },
+      "delete_category": {
+        "title": "Eliminar {name}",
+        "description": "Só podem ser eliminados tipos de conta sem histórico."
+      },
+      "support": {
+        "title": "Apoiar o Billy",
+        "description": "Se o Billy lhe for útil, pode [⭐ dar uma estrela ao projeto no GitHub]({project_url}) ou [☕ oferecer-me um café através do PayPal.Me]({support_url}). Ambas as opções são totalmente facultativas — obrigado por utilizar o Billy!"
+      },
+      "parser_manager": {
+        "title": "Gestão de parsers",
+        "description": "Abra a [página de gestão de parsers]({parser_manager_url}) para instalar, atualizar, configurar ou remover parsers. A página inclui filtros por país/estado, pesquisa, ordenação e indicação de parsers desatualizados."
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "total_bills": {
+        "name": "Total de contas"
+      }
+    },
+    "update": {
+      "billy": {
+        "name": "Billy"
+      }
+    }
+  }
+}
