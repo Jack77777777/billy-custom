@@ -64,7 +64,7 @@ test('the standalone Lovelace entrypoint registers seven widgets and hides only 
   })
   picker.push({ type: 'bill-tracker-card', name: 'Stale registration' })
   dom.window.dispatchEvent(new dom.window.Event('load'))
-  assert.equal(registered.size, 7)
+  assert.equal(registered.size, 8)
   assert.equal(picker.some((card) => card.type === 'bill-tracker-card'), false)
   assert.equal(picker.filter((card) => card.type === 'billy-summary-card').length, 1)
 })
