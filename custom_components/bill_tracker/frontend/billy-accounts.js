@@ -36,6 +36,13 @@ const ACCOUNT_TEXT = {
     amount: 'Amount',
     note: 'Note (optional)',
     transferHelp: 'Moves money between any two accounts without creating income or expense.',
+    period: 'Period', periodMonth: 'This month', periodYear: 'This year',
+    periodLast12: 'Last 12 months', periodAll: 'Since account opening',
+    monthFiguresNote: 'Income, bills and corrections this month',
+    chartTitle: 'Paid bills, manual expenses and income',
+    manualExpenses: 'Manual expenses',
+    chartSeparate: 'Separate', chartGrouped: 'Grouped',
+    chartEmpty: 'No paid bills, manual expenses or income in this period.',
     history: 'Account movements',
     historyHelp: 'Transfers and manual income/expense corrections, listed by date.',
     empty: 'No transfers or manual movements recorded.',
@@ -228,6 +235,13 @@ Object.assign(ACCOUNT_OWNER_TEXT.de, {
   asOf: 'Saldo zum {date}',
   needsTwo: 'Legen Sie mindestens zwei Konten an, um eine interne Umbuchung zu erfassen.',
   accountError: 'Dieses Konto konnte nicht gespeichert werden.',
+  period: 'Zeitraum', periodMonth: 'Dieser Monat', periodYear: 'Dieses Jahr',
+  periodLast12: 'Letzte 12 Monate', periodAll: 'Seit Kontoeröffnung',
+  monthFiguresNote: 'Einnahmen, Rechnungen und Korrekturen diesen Monat',
+  chartTitle: 'Bezahlte Rechnungen, manuelle Ausgaben und Einnahmen',
+  manualExpenses: 'Manuelle Ausgaben',
+  chartSeparate: 'Getrennt', chartGrouped: 'Gruppiert',
+  chartEmpty: 'In diesem Zeitraum gibt es keine bezahlten Rechnungen, manuellen Ausgaben oder Einnahmen.',
 })
 Object.assign(ACCOUNT_OWNER_TEXT.pt, {
   accountExpenses: 'Despesas pagas a partir de {name}',
@@ -263,6 +277,11 @@ class BillyAccounts extends HTMLElement {
     this._subscriptionToken = 0
     this._loading = false
     this._reloadPending = false
+    this._period = 'all'
+    this._chartAccount = 'all'
+    this._chartMode = 'separate'
+    this._report = null
+    this._reportToken = 0
   }
   static get observedAttributes() { return ['mode'] }
   attributeChangedCallback(name, previous, next) {
@@ -282,7 +301,7 @@ class BillyAccounts extends HTMLElement {
       this._load()
     } else if (!this._data && !this._loading && !this._error) this._load()
   }
-  set data(value) { this._data = value; this._render() }
+  set data(value) { this._data = value; this._render(); this._loadReport() }
   connectedCallback() {
     if (this._mode === 'dashboard') {
       if (this._data) this._render()
@@ -404,6 +423,125 @@ class BillyAccounts extends HTMLElement {
     }
     return true
   }
+  async _loadReport() {
+    if (this._mode !== 'overview' || !this._hass || !this._data?.account_balances?.configured) return
+    const token = ++this._reportToken
+    const payload = { type: 'bill_tracker/accounts/report', period: this._period }
+    if (this._chartAccount !== 'all') payload.account_id = this._chartAccount
+    try {
+      const report = await this._hass.callWS(payload)
+      if (token !== this._reportToken || !Array.isArray(report?.series)) return
+      this._report = report
+    } catch (_error) {
+      if (token !== this._reportToken) return
+      this._report = null
+    }
+    this._render()
+  }
+  _breakdown(values) {
+    if (!values) return '<span>…</span>'
+    return [
+      `<span>+${e(this._money(values.income))} · ${e(this._t('incoming'))}</span>`,
+      `<span>−${e(this._money(values.expenses))} · ${e(this._t('outgoing'))}</span>`,
+      values.manual_income ? `<span>+${e(this._money(values.manual_income))} · ${e(this._t('manualIncome'))}</span>` : '',
+      values.manual_expenses ? `<span>−${e(this._money(values.manual_expenses))} · ${e(this._t('manualExpense'))}</span>` : '',
+    ].join('')
+  }
+  _chartSection(rows) {
+    const report = this._report
+    const ready = report && report.period === this._period &&
+      (report.account_id || 'all') === this._chartAccount
+    return `<section class="account-chart">
+      <div class="chart-head">
+        <h3>${e(this._t('chartTitle'))}</h3>
+        <div class="chart-controls">
+          <select id="chart-account" aria-label="${e(this._t('filterAccount'))}">
+            <option value="all">${e(this._t('allAccounts'))}</option>
+            ${rows.map(row => `<option value="${e(row.id)}" ${this._chartAccount === row.id ? 'selected' : ''}>${e(row.name)}</option>`).join('')}
+          </select>
+          <div class="chart-mode" role="group">
+            ${['separate', 'stacked'].map(mode => `<button type="button" data-chart-mode="${mode}" class="${this._chartMode === mode ? 'active' : ''}" aria-pressed="${this._chartMode === mode}">${e(this._t(mode === 'separate' ? 'chartSeparate' : 'chartGrouped'))}</button>`).join('')}
+          </div>
+        </div>
+      </div>
+      ${ready ? `<small class="chart-range">${e(report.start)} – ${e(report.end)}</small>${this._chartSvg(report)}
+        <div class="chart-legend">
+          <span><i class="swatch bills"></i>${e(this._t('outgoing'))}</span>
+          <span><i class="swatch manual"></i>${e(this._t('manualExpenses'))}</span>
+          <span><i class="swatch income"></i>${e(this._t('incoming'))}</span>
+        </div>` : `<div class="empty">${e(this._t('loading'))}</div>`}
+    </section>`
+  }
+  _chartSvg(report) {
+    const rows = report.series || []
+    const separate = this._chartMode !== 'stacked'
+    const bills = (row) => Number(row.expenses || 0)
+    const manual = (row) => Number(row.manual_expenses || 0)
+    const income = (row) => Number(row.income || 0)
+    const barTop = (row) => (separate ? Math.max(bills(row), manual(row)) : bills(row) + manual(row))
+    const maxValue = Math.max(0, ...rows.map(row => Math.max(barTop(row), income(row))))
+    if (!rows.length || maxValue <= 0) return `<div class="empty">${e(this._t('chartEmpty'))}</div>`
+    const locale = this._hass?.locale?.language || this._hass?.language || 'en'
+    const width = 640
+    const height = 260
+    const left = 58
+    const right = 12
+    const top = 14
+    const bottom = 34
+    const plotW = width - left - right
+    const plotH = height - top - bottom
+    const rawStep = maxValue / 4
+    const magnitude = 10 ** Math.floor(Math.log10(rawStep))
+    const norm = rawStep / magnitude
+    const step = (norm <= 1 ? 1 : norm <= 2 ? 2 : norm <= 2.5 ? 2.5 : norm <= 5 ? 5 : 10) * magnitude
+    const niceMax = step * Math.ceil(maxValue / step - 1e-9)
+    const ticks = []
+    for (let value = 0; value <= niceMax + step / 2; value += step) ticks.push(Math.round(value * 100) / 100)
+    const y = (value) => top + plotH - (value / niceMax) * plotH
+    const slot = plotW / rows.length
+    const group = Math.min(slot * 0.72, 46)
+    const compact = new Intl.NumberFormat(locale, { notation: 'compact', maximumFractionDigits: 1 })
+    const monthly = report.granularity === 'month'
+    const longRange = monthly && rows.length > 12
+    const stride = Math.max(1, Math.ceil(rows.length / (monthly ? 6 : 8)))
+    const label = (row) => {
+      if (!monthly) return String(Number(row.key.slice(8)))
+      const [year, month] = row.key.split('-').map(Number)
+      return new Date(year, month - 1, 1).toLocaleDateString(locale, longRange || rows.length > 6
+        ? { month: 'short', year: '2-digit' } : { month: 'short' })
+    }
+    const full = (row) => (monthly
+      ? new Date(Number(row.key.slice(0, 4)), Number(row.key.slice(5, 7)) - 1, 1).toLocaleDateString(locale, { month: 'long', year: 'numeric' })
+      : row.key)
+    const bar = (cls, x, value, base, w) => {
+      const h = Math.max(value > 0 ? 1 : 0, (value / niceMax) * plotH)
+      return value > 0 ? `<rect class="bar ${cls}" x="${(x).toFixed(1)}" y="${(base - h).toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" rx="1.5"></rect>` : ''
+    }
+    const baseline = top + plotH
+    const points = []
+    const columns = rows.map((row, index) => {
+      const cx = left + slot * (index + 0.5)
+      let shapes
+      if (separate) {
+        const w = group / 2
+        shapes = bar('bills', cx - w, bills(row), baseline, w - 0.5) + bar('manual', cx + 0.5, manual(row), baseline, w - 0.5)
+      } else {
+        const w = group * 0.8
+        const billsHeight = (bills(row) / niceMax) * plotH
+        shapes = bar('bills', cx - w / 2, bills(row), baseline, w) + bar('manual', cx - w / 2, manual(row), baseline - billsHeight, w)
+      }
+      points.push(`${cx.toFixed(1)},${y(income(row)).toFixed(1)}`)
+      const tip = `${full(row)}\n${this._t('outgoing')}: ${this._money(bills(row))}\n${this._t('manualExpenses')}: ${this._money(manual(row))}\n${this._t('incoming')}: ${this._money(income(row))}`
+      return `<g>${shapes}<rect x="${(cx - slot / 2).toFixed(1)}" y="${top}" width="${slot.toFixed(1)}" height="${plotH}" fill="transparent"><title>${e(tip)}</title></rect>${index % stride === 0 ? `<text class="tick" x="${cx.toFixed(1)}" y="${height - 12}" text-anchor="middle">${e(label(row))}</text>` : ''}</g>`
+    })
+    const dots = rows.length <= 31 ? rows.map((row, index) => `<circle class="dot" cx="${(left + slot * (index + 0.5)).toFixed(1)}" cy="${y(income(row)).toFixed(1)}" r="3"></circle>`).join('') : ''
+    const aria = `${this._t('chartTitle')}: ${report.start} – ${report.end}`
+    return `<svg class="chart" viewBox="0 0 ${width} ${height}" role="img" aria-label="${e(aria)}" preserveAspectRatio="xMidYMid meet">
+      ${ticks.map(value => `<line class="grid" x1="${left}" x2="${width - right}" y1="${y(value).toFixed(1)}" y2="${y(value).toFixed(1)}"></line><text class="tick" x="${left - 8}" y="${(y(value) + 4).toFixed(1)}" text-anchor="end">${e(compact.format(value))}</text>`).join('')}
+      ${columns.join('')}
+      <polyline class="income-line" points="${points.join(' ')}" fill="none"></polyline>${dots}
+    </svg>`
+  }
   _transferRow(record) {
     const names = Object.fromEntries((this._data?.accounts || []).map((row) => [row.id, row.name]))
     return `<article class="transfer-row">
@@ -493,6 +631,20 @@ class BillyAccounts extends HTMLElement {
     const manage = this._mode !== 'overview' && !dashboard
     const transfers = this._mode !== 'settings'
     const showDetails = transfers && !dashboard
+    const overview = this._mode === 'overview'
+    if (this._chartAccount !== 'all' && !rows.some(row => row.id === this._chartAccount)) {
+      this._chartAccount = 'all'
+      this._report = null
+    }
+    // Tiles show month figures on the Overview, the chosen period in the Accounts tab.
+    const report = overview && this._report?.period === this._period ? this._report : null
+    const reportById = Object.fromEntries((report?.accounts || []).map(item => [item.id, item]))
+    const figures = (row) => {
+      if (dashboard) return row.month || null
+      if (overview && this._period !== 'all') return reportById[row.id] || null
+      return row
+    }
+    const showOpening = !dashboard && !(overview && this._period !== 'all')
     if (this._transferAccount !== 'all' && !rows.some(row => row.id === this._transferAccount)) {
       this._transferAccount = 'all'
       this._transferDirection = 'all'
@@ -520,7 +672,7 @@ class BillyAccounts extends HTMLElement {
       <div class="account-page">
         ${this._error ? `<div class="error" role="alert">${e(this._error)}</div>` : ''}
         <div class="header ${dashboard ? 'dashboard-toolbar' : ''}">
-          ${dashboard ? '' : `<div><h2>${e(this._t('title'))}</h2><p>${e(this._t('intro'))}</p></div>`}
+          ${dashboard ? `<p class="period-note">${e(this._t('monthFiguresNote'))}</p>` : `<div><h2>${e(this._t('title'))}</h2><p>${e(this._t('intro'))}</p></div>`}
           <div class="actions">
             ${dashboard ? '' : manage ? `<button type="button" class="primary" data-add-account ${!(this._data.payers || []).length ? 'disabled' : ''}>${e(this._t('addAccount'))}</button>` : `<button type="button" data-manage-accounts>${e(this._t('manageAccounts'))}</button>`}
             ${transfers && rows.length >= 2 ? `<button type="button" class="primary" data-add-transfer>${e(this._t('addTransfer'))}</button>` : ''}
@@ -528,6 +680,10 @@ class BillyAccounts extends HTMLElement {
         </div>
         ${!(this._data.payers || []).length ? `<p class="hint">${e(this._t('noPayers'))}</p>` : ''}
         ${configured ? `
+          ${overview ? `<div class="period-bar"><label>${e(this._t('period'))}
+            <select id="account-period">
+              ${['month', 'year', 'last12', 'all'].map(key => `<option value="${key}" ${this._period === key ? 'selected' : ''}>${e(this._t({ month: 'periodMonth', year: 'periodYear', last12: 'periodLast12', all: 'periodAll' }[key]))}</option>`).join('')}
+            </select></label></div>` : ''}
           <div class="account-cards">
             ${rows.map((row) => `<article class="account-card ${!manage && !dashboard ? 'selectable' : ''} ${this._selectedAccount === row.id ? 'selected' : ''}" ${!manage && !dashboard ? `data-filter-outgoing="${e(row.id)}" role="button" tabindex="0" aria-label="${e(this._t('accountExpenses', { name: row.name }))}"` : ''}>
               <div class="account-label">
@@ -538,13 +694,8 @@ class BillyAccounts extends HTMLElement {
               <small>${e(this._t(row.account_type))} · ${e(row.opening_date)}</small>
               <small>${e(this._t('payer'))}: ${e(payerNames[row.payer_id] || row.payer_id || '')}</small>
               <strong class="account-balance">${e(this._money(row.balance))}</strong>
-              <small>${e(this._t('openingBalance'))}: ${e(this._money(row.opening_balance))}</small>
-              <div class="account-breakdown">
-                <span>+${e(this._money(row.income))} · ${e(this._t('incoming'))}</span>
-                <span>−${e(this._money(row.expenses))} · ${e(this._t('outgoing'))}</span>
-                ${row.manual_income ? `<span>+${e(this._money(row.manual_income))} · ${e(this._t('manualIncome'))}</span>` : ''}
-                ${row.manual_expenses ? `<span>−${e(this._money(row.manual_expenses))} · ${e(this._t('manualExpense'))}</span>` : ''}
-              </div>
+              ${showOpening ? `<small>${e(this._t('openingBalance'))}: ${e(this._money(row.opening_balance))}</small>` : ''}
+              <div class="account-breakdown">${this._breakdown(figures(row))}</div>
               ${dashboard ? `<div class="actions account-actions">
                 <button data-adjust-balance="${e(row.id)}">${e(this._t('adjustBalance'))}</button>
               </div>` : ''}
@@ -562,6 +713,7 @@ class BillyAccounts extends HTMLElement {
               <small>${e(this._t('asOf', { date: balances.as_of }))}</small>
             </article>
           </div>
+          ${overview ? this._chartSection(rows) : ''}
           ${dashboard ? '' : `<p class="hint">${e(this._t('scopeHelp'))}</p>`}
           ${showDetails && selectedAccount ? `<section class="account-expenses" id="account-expenses">
             <div class="history-head">
@@ -675,6 +827,23 @@ class BillyAccounts extends HTMLElement {
       })
     }
     this.shadowRoot.querySelector('[data-add-transfer]')?.addEventListener('click', () => this._openTransfer())
+    this.shadowRoot.getElementById('account-period')?.addEventListener('change', event => {
+      this._period = event.target.value
+      this._report = null
+      this._render()
+      this._loadReport()
+    })
+    this.shadowRoot.getElementById('chart-account')?.addEventListener('change', event => {
+      this._chartAccount = event.target.value
+      this._report = null
+      this._render()
+      this._loadReport()
+    })
+    this.shadowRoot.querySelectorAll('[data-chart-mode]').forEach(button =>
+      button.addEventListener('click', () => {
+        this._chartMode = button.dataset.chartMode
+        this._render()
+      }))
     this.shadowRoot.querySelectorAll('[data-edit-transfer]').forEach((button) =>
       button.addEventListener('click', () => this._openTransfer(button.dataset.editTransfer)))
     this.shadowRoot.querySelectorAll('[data-delete-transfer]').forEach((button) =>
@@ -862,7 +1031,7 @@ class BillyAccounts extends HTMLElement {
       .transfer-amount{font-size:15px;white-space:nowrap}.empty{padding:35px 15px;text-align:center;color:var(--secondary-text-color)}
       .setup{background:var(--secondary-background-color);border:1px solid var(--divider-color);border-radius:13px;padding:35px 20px;text-align:center;display:flex;align-items:center;flex-direction:column;gap:13px}
       .setup ha-icon{--mdc-icon-size:44px;color:var(--primary-color)}.setup p{max-width:570px;color:var(--secondary-text-color);font-size:14px;line-height:1.65}
-      .dashboard-toolbar{justify-content:flex-end}.dashboard-toolbar:not(:has(button)){display:none}
+      .dashboard-toolbar{justify-content:space-between;align-items:center}.period-note{margin:0;font-size:12px;color:var(--secondary-text-color)}.period-bar{display:flex;justify-content:flex-end;margin:0 0 12px}.period-bar label{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--secondary-text-color)}.account-chart{margin:18px 0 6px;padding:14px 16px;border:1px solid var(--divider-color);border-radius:14px;background:var(--card-background-color)}.chart-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px}.chart-head h3{margin:0;font-size:15px}.chart-controls{display:flex;flex-wrap:wrap;align-items:center;gap:8px}.chart-mode{display:inline-flex;border:1px solid var(--divider-color);border-radius:10px;overflow:hidden}.chart-mode button{border:0;border-radius:0;background:transparent;padding:6px 12px;font-size:12px}.chart-mode button.active{background:color-mix(in srgb,var(--primary-color) 16%,transparent);color:var(--primary-color);font-weight:600}.chart-range{display:block;margin:6px 0 2px;color:var(--secondary-text-color)}.chart{width:100%;height:auto;display:block;overflow:visible}.chart .grid{stroke:var(--divider-color);stroke-width:1}.chart .tick{fill:var(--secondary-text-color);font-size:11px}.chart .bar.bills,.swatch.bills{fill:var(--primary-color);background:var(--primary-color)}.chart .bar.manual,.swatch.manual{fill:var(--warning-color,#ffa600);background:var(--warning-color,#ffa600)}.chart .income-line{stroke:var(--success-color,#43a047);stroke-width:2.2;stroke-linejoin:round;stroke-linecap:round}.chart .dot{fill:var(--success-color,#43a047)}.chart-legend{display:flex;flex-wrap:wrap;gap:14px;margin-top:8px;font-size:12px;color:var(--secondary-text-color)}.chart-legend span{display:inline-flex;align-items:center;gap:6px}.swatch{display:inline-block;width:12px;height:12px;border-radius:3px}.swatch.income{height:3px;border-radius:2px;background:var(--success-color,#43a047)}
       .modal[hidden]{display:none}.modal{position:fixed;inset:0;z-index:10000;display:grid;place-items:center;padding:16px}
       .backdrop{position:absolute;inset:0;background:rgba(0,0,0,.55)}
       .dialog{position:relative;z-index:1;background:var(--card-background-color);border-radius:14px;width:min(650px,100%);max-height:90vh;overflow:auto;padding:24px;box-shadow:0 20px 60px rgba(0,0,0,.28)}

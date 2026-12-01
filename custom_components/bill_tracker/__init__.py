@@ -169,6 +169,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         ws_account_add,
         ws_account_update,
         ws_account_adjust_balance,
+        ws_account_report,
         ws_account_delete,
         ws_account_set_default,
         ws_house_add,
@@ -888,6 +889,21 @@ async def ws_account_adjust_balance(hass, connection, msg):
         result = await _manager(hass).async_adjust_account_balance(
             msg["account_id"], balance=msg["balance"], note=msg["note"],
         )
+    except (ValueError, RuntimeError) as err:
+        _ws_error(connection, msg, err, "invalid_accounts")
+        return
+    connection.send_result(msg["id"], result)
+
+
+@websocket_api.websocket_command({
+    vol.Required("type"): "bill_tracker/accounts/report",
+    vol.Optional("period", default="all"): vol.In(("month", "year", "last12", "all")),
+    vol.Optional("account_id"): str,
+})
+@websocket_api.async_response
+async def ws_account_report(hass, connection, msg):
+    try:
+        result = _manager(hass).account_report(msg["period"], msg.get("account_id"))
     except (ValueError, RuntimeError) as err:
         _ws_error(connection, msg, err, "invalid_accounts")
         return

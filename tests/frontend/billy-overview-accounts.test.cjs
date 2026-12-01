@@ -23,8 +23,8 @@ const baseData = () => ({
   account_balances: {
     configured: true, as_of: '2026-11-29', total: 5924.47, default_account_id: 'a1',
     accounts: [
-      { id: 'a1', name: 'Bankkonto Serkan', account_type: 'checking', opening_date: '2026-01-01', opening_balance: -836.67, payer_id: 'p1', is_default: true, balance: 5842.65, income: 6973, expenses: 0, manual_income: 0, manual_expenses: 293.68 },
-      { id: 'a2', name: 'Bankkonto Luisa', account_type: 'checking', opening_date: '2026-01-01', opening_balance: 208.19, payer_id: 'p2', is_default: false, balance: 81.82, income: 0, expenses: 0, manual_income: 0, manual_expenses: 126.37 },
+      { id: 'a1', name: 'Bankkonto Serkan', account_type: 'checking', opening_date: '2026-01-01', opening_balance: -836.67, payer_id: 'p1', is_default: true, balance: 5842.65, income: 6973, expenses: 0, manual_income: 0, manual_expenses: 293.68, month: { income: 3500, expenses: 120.5, manual_income: 0, manual_expenses: 30 } },
+      { id: 'a2', name: 'Bankkonto Luisa', account_type: 'checking', opening_date: '2026-01-01', opening_balance: 208.19, payer_id: 'p2', is_default: false, balance: 81.82, income: 0, expenses: 0, manual_income: 0, manual_expenses: 126.37, month: { income: 0, expenses: 0, manual_income: 0, manual_expenses: 0 } },
     ],
   },
   expenses: [], incomes: [], recurring_expenses: [], recurring_payments: [],
@@ -54,8 +54,13 @@ test('dashboard mode builds the same account tiles as the Accounts tab', (t) => 
   const first = root.querySelector('.account-card').textContent
   assert.match(first, /Bankkonto Serkan/)
   assert.match(first, /Serkan/)
-  assert.match(first, /Opening balance/)
+  assert.doesNotMatch(first, /Opening balance/, 'the Overview shows month figures, no opening balance')
   assert.match(first, /Confirmed income/)
+  assert.match(first, /3[.,]500/, 'income of this month')
+  assert.match(first, /120[.,]50/, 'bills of this month')
+  assert.match(first, /30[.,]00 .*Manual expense/s, 'manual expense of this month')
+  assert.match(first, /5[.,]842[.,]65/, 'the big number stays the current balance')
+  assert.match(root.querySelector('.period-note').textContent, /this month/i)
   assert.match(first, /Paid bills/)
   assert.ok(root.querySelector('.account-card.combined'))
   assert.match(root.querySelector('.account-card.combined').textContent, /5[.,]924[.,]47/)
@@ -217,11 +222,11 @@ test('Overview does not rebuild while a dialog is open and catches up after it c
 test('German account texts are complete and shown on the Overview tiles and buttons', (t) => {
   const { root, element } = accountsFixture(t, { language: 'de' })
   const text = root.textContent
-  for (const expected of ['Umbuchung erfassen', 'Aktuellen Saldo bearbeiten', 'Gesamtsaldo', 'Girokonto', 'Anfangssaldo',
-    'Bestätigte Einnahmen', 'Bezahlte Rechnungen', 'Manuelle Ausgabe', 'Saldo zum 2026-11-29', 'Inhaber (Zahler)']) {
+  for (const expected of ['Umbuchung erfassen', 'Aktuellen Saldo bearbeiten', 'Gesamtsaldo', 'Girokonto',
+    'Einnahmen, Rechnungen und Korrekturen diesen Monat', 'Bestätigte Einnahmen', 'Bezahlte Rechnungen', 'Manuelle Ausgabe', 'Saldo zum 2026-11-29', 'Inhaber (Zahler)']) {
     assert.ok(text.includes(expected), expected)
   }
-  assert.doesNotMatch(text, /Record a transfer|Edit current balance|Combined balance|Opening balance|Confirmed income|Paid bills/)
+  assert.doesNotMatch(text, /Record a transfer|Edit current balance|Combined balance|Confirmed income|Paid bills|this month/)
   // Every English key must have its own German text (no silent English fallback).
   const source = read('billy-accounts.js')
   const english = source.slice(source.indexOf('  en: {'), source.indexOf('  it: {'))
@@ -230,4 +235,177 @@ test('German account texts are complete and shown on the Overview tiles and butt
   const en = accountsFixture(t, { language: 'en' }).element
   const untranslated = keys.filter((key) => element._t(key) === en._t(key))
   assert.deepEqual(untranslated.length ? untranslated : [], [])
+})
+
+
+// ---------------------------------------------------------------- Accounts tab: period + chart
+const monthReport = () => ({
+  period: 'month', start: '2026-11-01', end: '2026-11-29', granularity: 'day', account_id: null,
+  accounts: [
+    { id: 'a1', income: 3500, expenses: 120.5, manual_income: 0, manual_expenses: 30 },
+    { id: 'a2', income: 0, expenses: 0, manual_income: 5, manual_expenses: 0 },
+  ],
+  series: [
+    { key: '2026-11-01', income: 3500, expenses: 0, manual_income: 0, manual_expenses: 0 },
+    { key: '2026-11-02', income: 0, expenses: 100, manual_income: 0, manual_expenses: 30 },
+    { key: '2026-11-03', income: 0, expenses: 20.5, manual_income: 0, manual_expenses: 0 },
+  ],
+})
+
+function tabFixture(t, options = {}) {
+  const dom = new JSDOM('<!doctype html><html><body></body></html>', { runScripts: 'outside-only', url: 'https://ha.local/billy' })
+  t.after(() => dom.window.close())
+  dom.window.eval(read('billy-accounts.js'))
+  const calls = []
+  const reports = options.reports || {}
+  const hass = {
+    language: options.language || 'en', locale: { language: options.language || 'en' },
+    connection: { subscribeEvents: async () => () => {} },
+    async callWS(message) {
+      calls.push(JSON.parse(JSON.stringify(message)))
+      if (message.type === 'bill_tracker/accounts/report') {
+        if (options.fail) throw new Error('boom')
+        const report = typeof reports === 'function' ? reports(message) : (reports[message.period] || monthReport())
+        return report
+      }
+      return baseData()
+    },
+  }
+  const element = dom.window.document.createElement('billy-accounts')
+  element.setAttribute('mode', 'overview')
+  dom.window.document.body.append(element)
+  element.hass = hass
+  element.data = baseData()
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 0))
+  return { dom, element, calls, root: element.shadowRoot, settle }
+}
+
+const reportCalls = (calls) => calls.filter((call) => call.type === 'bill_tracker/accounts/report')
+const choose = (dom, select, value) => {
+  select.value = value
+  select.dispatchEvent(new dom.window.Event('change', { bubbles: true }))
+}
+
+test('Accounts tab: period dropdown offers the four periods and defaults to since opening', async (t) => {
+  const { root, calls, settle } = tabFixture(t, { language: 'de' })
+  await settle()
+  const select = root.getElementById ? root.getElementById('account-period') : root.querySelector('#account-period')
+  assert.deepEqual([...select.options].map((option) => option.textContent.trim()),
+    ['Dieser Monat', 'Dieses Jahr', 'Letzte 12 Monate', 'Seit Kontoeröffnung'])
+  assert.equal(select.value, 'all')
+  const first = root.querySelector('.account-card').textContent
+  assert.match(first, /Anfangssaldo/, 'cumulative view keeps the opening balance')
+  assert.match(first, /6[.,]973/, 'cumulative income')
+  assert.equal(reportCalls(calls)[0].period, 'all', 'chart data is requested for the default period')
+})
+
+test('Accounts tab: choosing a period reloads tile figures and drops the opening balance', async (t) => {
+  const { dom, root, calls, settle } = tabFixture(t)
+  await settle()
+  choose(dom, root.querySelector('#account-period'), 'month')
+  assert.match(root.querySelector('.account-card').textContent, /…/, 'placeholder while the report loads')
+  await settle()
+  assert.equal(reportCalls(calls).at(-1).period, 'month')
+  const first = root.querySelector('.account-card').textContent
+  assert.doesNotMatch(first, /Opening balance/)
+  assert.match(first, /3[.,]500/)
+  assert.match(first, /120[.,]50/)
+  assert.doesNotMatch(first, /6[.,]973/, 'cumulative figures are replaced')
+  assert.match(first, /5[.,]842[.,]65/, 'the balance itself is always the current balance')
+  const second = root.querySelectorAll('.account-card')[1].textContent
+  assert.match(second, /5[.,]00 .*Manual income/s)
+  choose(dom, root.querySelector('#account-period'), 'all')
+  await settle()
+  assert.match(root.querySelector('.account-card').textContent, /Opening balance/)
+})
+
+test('chart: bars for bills and manual expenses, income as a line, switchable grouping', async (t) => {
+  const { dom, root, settle } = tabFixture(t)
+  await settle()
+  choose(dom, root.querySelector('#account-period'), 'month')
+  await settle()
+  const svg = root.querySelector('svg.chart')
+  assert.ok(svg)
+  assert.equal(svg.querySelectorAll('.bar.bills').length, 2, 'days with paid bills')
+  assert.equal(svg.querySelectorAll('.bar.manual').length, 1, 'days with manual expenses')
+  const line = svg.querySelector('polyline.income-line')
+  assert.ok(line)
+  assert.equal(line.getAttribute('points').trim().split(' ').length, 3, 'one income point per bucket')
+  assert.match(svg.querySelector('title').textContent, /2026-11-01/)
+  assert.match(root.querySelector('.chart-legend').textContent, /Paid bills.*Manual expenses.*Confirmed income/s)
+  const separate = [...svg.querySelectorAll('.bar')].map((bar) => Number(bar.getAttribute('x')))
+  // Separate: on day two the bills bar and the manual-expense bar sit side by side.
+  const day2Bills = svg.querySelectorAll('.bar.bills')[0]
+  const day2Manual = svg.querySelector('.bar.manual')
+  assert.ok(Number(day2Manual.getAttribute('x')) > Number(day2Bills.getAttribute('x')))
+  assert.equal(root.querySelector('[data-chart-mode="separate"]').classList.contains('active'), true)
+  root.querySelector('[data-chart-mode="stacked"]').click()
+  const stacked = root.querySelector('svg.chart')
+  const bills = stacked.querySelectorAll('.bar.bills')[0]
+  const manual = stacked.querySelector('.bar.manual')
+  assert.equal(bills.getAttribute('x'), manual.getAttribute('x'), 'grouped: one bar')
+  assert.ok(Number(manual.getAttribute('y')) < Number(bills.getAttribute('y')), 'manual expenses stack on top of bills')
+  assert.equal(root.querySelector('[data-chart-mode="stacked"]').classList.contains('active'), true)
+  assert.ok(separate.length > 0)
+})
+
+test('chart: account filter is sent to the backend and an empty period shows a hint', async (t) => {
+  const { dom, root, calls, settle } = tabFixture(t, {
+    reports: (message) => ({ ...monthReport(), period: message.period, account_id: message.account_id || null,
+      series: message.account_id ? [{ key: '2026-11-01', income: 0, expenses: 0, manual_income: 0, manual_expenses: 0 }] : monthReport().series }),
+  })
+  await settle()
+  choose(dom, root.querySelector('#chart-account'), 'a2')
+  await settle()
+  assert.equal(reportCalls(calls).at(-1).account_id, 'a2')
+  assert.match(root.querySelector('.account-chart .empty').textContent, /No paid bills, manual expenses or income/)
+})
+
+test('chart: slow answers for an old selection never overwrite the newer one', async (t) => {
+  const pending = []
+  const { dom, root, element } = tabFixture(t, {
+    reports: (message) => new Promise((resolve) => pending.push({ period: message.period, resolve })),
+  })
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  choose(dom, root.querySelector('#account-period'), 'year')
+  choose(dom, root.querySelector('#account-period'), 'month')
+  const answer = (period) => pending.filter((item) => item.period === period)
+    .forEach((item) => item.resolve({ ...monthReport(), period }))
+  answer('month')   // the newest selection is answered first ...
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  answer('year')    // ... older, slower answers arrive afterwards
+  answer('all')
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  assert.equal(element._report.period, 'month')
+  assert.match(root.querySelector('.account-card').textContent, /3[.,]500/)
+})
+
+test('chart: a failing report call keeps the page usable', async (t) => {
+  const { dom, root, settle } = tabFixture(t, { fail: true })
+  await settle()
+  assert.ok(root.querySelector('.account-card'), 'tiles still render from the cumulative data')
+  choose(dom, root.querySelector('#account-period'), 'month')
+  await settle()
+  assert.ok(root.querySelector('#account-period'))
+  assert.match(root.querySelector('.account-chart .empty').textContent, /Loading/i)
+})
+
+test('only the Accounts tab loads reports and shows the period controls', async (t) => {
+  const dash = accountsFixture(t)
+  assert.equal(dash.root.querySelector('#account-period'), null)
+  assert.equal(dash.root.querySelector('.account-chart'), null)
+  assert.equal(reportCalls(dash.calls).length, 0)
+  const dom = new JSDOM('<!doctype html><html><body></body></html>', { runScripts: 'outside-only', url: 'https://ha.local/billy' })
+  t.after(() => dom.window.close())
+  dom.window.eval(read('billy-accounts.js'))
+  const calls = []
+  const hass = { language: 'en', locale: { language: 'en' }, connection: { subscribeEvents: async () => () => {} }, async callWS(m) { calls.push(m); return baseData() } }
+  const settings = dom.window.document.createElement('billy-accounts')
+  settings.setAttribute('mode', 'settings')
+  dom.window.document.body.append(settings)
+  settings.hass = hass
+  settings.data = baseData()
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  assert.equal(settings.shadowRoot.querySelector('.account-chart'), null)
+  assert.equal(reportCalls(calls).length, 0)
 })

@@ -447,75 +447,100 @@ class AccountMixin:
         except (ValueError, TypeError, KeyError):
             return None
 
-    def account_balances(self, as_of: date | None = None) -> dict:
-        as_of = as_of or date.today()
-        result = {
-            "configured": bool(self.accounts),
-            "default_account_id": self.default_account_id,
-            "as_of": as_of.isoformat(),
-            "accounts": [],
-            "total": None,
-        }
-        if not self.accounts:
-            return result
-        end = as_of.isoformat()
-        buckets = {
-            row["id"]: {
-                "income": 0, "expenses": 0, "transfers_in": 0, "transfers_out": 0,
-                "manual_income": 0, "manual_expenses": 0,
-            }
-            for row in self.accounts
-        }
+    _ACCOUNT_PERIODS = ("month", "year", "last12", "all")
+    _BUCKETS = (
+        "income", "expenses", "transfers_in", "transfers_out",
+        "manual_income", "manual_expenses",
+    )
+    _REPORT_BUCKETS = ("income", "expenses", "manual_income", "manual_expenses")
+
+    @staticmethod
+    def _period_start(period: str, today: date) -> date | None:
+        """First day of a reporting period; None means since account opening."""
+        if period == "month":
+            return today.replace(day=1)
+        if period == "year":
+            return date(today.year, 1, 1)
+        if period == "last12":
+            # Twelve calendar months including the current one.
+            index = today.year * 12 + today.month - 1 - 11
+            return date(index // 12, index % 12 + 1, 1)
+        return None
+
+    def _account_events(self, end: str) -> list[tuple[str, str, str, int]]:
+        """Every dated cash movement up to ``end`` as (date, account, bucket, cents)."""
         opening_dates = {row["id"]: row["opening_date"] for row in self.accounts}
+        default_id = self.default_account_id
+        events: list[tuple[str, str, str, int]] = []
         for row in self.incomes:
             if not row.get("received") or row.get("voided"):
                 continue
             received_date = str(row.get("received_date") or "")
-            account_id = row.get("account_id") or self.default_account_id
+            account_id = row.get("account_id") or default_id
             if (
-                account_id in buckets and opening_dates[account_id] <= received_date <= end
+                account_id in opening_dates
+                and opening_dates[account_id] <= received_date <= end
                 and row.get("actual_amount") is not None
             ):
-                buckets[account_id]["income"] += _cents(row["actual_amount"])
+                events.append((received_date, account_id, "income", _cents(row["actual_amount"])))
         for row in self.expenses:
             if not row.get("paid") or row.get("is_placeholder"):
                 continue
             paid_on = self._bill_cash_date(row)
-            account_id = row.get("account_id") or self.default_account_id
+            account_id = row.get("account_id") or default_id
             if (
-                paid_on and account_id in buckets
+                paid_on and account_id in opening_dates
                 and opening_dates[account_id] <= paid_on <= end
             ):
-                buckets[account_id]["expenses"] += _cents(row.get("amount", 0))
+                events.append((paid_on, account_id, "expenses", _cents(row.get("amount", 0))))
         for payment in getattr(self, "recurring_payments", []):
             if payment.get("already_recorded"):
                 continue
             paid_on = str(payment.get("payment_date") or "")
             account_id = payment.get("account_id")
-            if (
-                account_id in buckets and opening_dates[account_id] <= paid_on <= end
-            ):
-                buckets[account_id]["expenses"] += _cents(payment.get("amount", 0))
+            if account_id in opening_dates and opening_dates[account_id] <= paid_on <= end:
+                events.append((paid_on, account_id, "expenses", _cents(payment.get("amount", 0))))
         for row in self.internal_transfers:
             if row["transfer_date"] > end:
                 continue
             amount = _cents(row["amount"])
             # Only completed transfers involving two valid, opened accounts
             # are ever saved; both legs are posted in the same operation.
-            buckets[row["from_account"]]["transfers_out"] += amount
-            buckets[row["to_account"]]["transfers_in"] += amount
+            events.append((row["transfer_date"], row["from_account"], "transfers_out", amount))
+            events.append((row["transfer_date"], row["to_account"], "transfers_in", amount))
         for account in self.accounts:
             # Reconciliation movements do not belong in actual income/bill KPIs.
             for adjustment in account.get("balance_adjustments", []):
                 if account["opening_date"] <= adjustment["date"] <= end:
                     cents = _cents(adjustment["amount"], signed=True)
-                    if cents > 0:
-                        buckets[account["id"]]["manual_income"] += cents
-                    else:
-                        buckets[account["id"]]["manual_expenses"] -= cents
+                    bucket = "manual_income" if cents > 0 else "manual_expenses"
+                    events.append((adjustment["date"], account["id"], bucket, abs(cents)))
+        return events
+
+    def account_balances(self, as_of: date | None = None) -> dict:
+        as_of = as_of or date.today()
+        result = {
+            "configured": bool(self.accounts),
+            "default_account_id": self.default_account_id,
+            "as_of": as_of.isoformat(),
+            "month_start": as_of.replace(day=1).isoformat(),
+            "accounts": [],
+            "total": None,
+        }
+        if not self.accounts:
+            return result
+        end = as_of.isoformat()
+        month_start = result["month_start"]
+        buckets = {row["id"]: dict.fromkeys(self._BUCKETS, 0) for row in self.accounts}
+        month = {row["id"]: dict.fromkeys(self._BUCKETS, 0) for row in self.accounts}
+        for day, account_id, bucket, cents in self._account_events(end):
+            buckets[account_id][bucket] += cents
+            if day >= month_start:
+                month[account_id][bucket] += cents
         total_cents = 0
         for account in self.accounts:
             amounts = buckets[account["id"]]
+            this_month = month[account["id"]]
             start_cents = _cents(account["opening_balance"], signed=True)
             is_open = account["opening_date"] <= end
             current = (
@@ -535,7 +560,69 @@ class AccountMixin:
                 "manual_income": _value(amounts["manual_income"]),
                 "manual_expenses": _value(amounts["manual_expenses"]),
                 "adjustments": _value(amounts["manual_income"] - amounts["manual_expenses"]),
+                "month": {key: _value(this_month[key]) for key in self._REPORT_BUCKETS},
                 "balance": _value(current) if current is not None else None,
             })
         result["total"] = _value(total_cents)
         return result
+
+    def account_report(
+        self, period: str = "all", account_id: str | None = None,
+        as_of: date | None = None,
+    ) -> dict:
+        """Per-account totals and a bucketed series for one reporting period.
+
+        Account totals always cover every account (they feed the account tiles);
+        the series covers the selected account only, or all accounts.
+        """
+        if period not in self._ACCOUNT_PERIODS:
+            raise ValueError("Unknown account report period")
+        as_of = as_of or date.today()
+        end = as_of.isoformat()
+        selected = [row for row in self.accounts if not account_id or row["id"] == account_id]
+        if account_id and not selected:
+            raise ValueError("Account not found")
+        period_start = self._period_start(period, as_of)
+        totals_from = period_start.isoformat() if period_start else ""
+        series_from = (
+            period_start.isoformat() if period_start
+            else min((row["opening_date"] for row in selected), default=end)
+        )
+        series_from = min(series_from, end)
+        granularity = "day" if period == "month" else "month"
+        keys: list[str] = []
+        cursor = date.fromisoformat(series_from)
+        if granularity == "day":
+            while cursor <= as_of:
+                keys.append(cursor.isoformat())
+                cursor = date.fromordinal(cursor.toordinal() + 1)
+        else:
+            year, month = cursor.year, cursor.month
+            while (year, month) <= (as_of.year, as_of.month):
+                keys.append(f"{year:04d}-{month:02d}")
+                year, month = (year + 1, 1) if month == 12 else (year, month + 1)
+        series = {key: dict.fromkeys(self._REPORT_BUCKETS, 0) for key in keys}
+        totals = {row["id"]: dict.fromkeys(self._REPORT_BUCKETS, 0) for row in self.accounts}
+        selected_ids = {row["id"] for row in selected}
+        for day, owner, bucket, cents in self._account_events(end):
+            if bucket not in self._REPORT_BUCKETS:
+                continue
+            if day >= totals_from:
+                totals[owner][bucket] += cents
+            if owner in selected_ids and day >= series_from:
+                series[day if granularity == "day" else day[:7]][bucket] += cents
+        return {
+            "period": period,
+            "start": series_from,
+            "end": end,
+            "granularity": granularity,
+            "account_id": account_id or None,
+            "accounts": [
+                {"id": key, **{name: _value(cents) for name, cents in values.items()}}
+                for key, values in totals.items()
+            ],
+            "series": [
+                {"key": key, **{name: _value(cents) for name, cents in values.items()}}
+                for key, values in series.items()
+            ],
+        }

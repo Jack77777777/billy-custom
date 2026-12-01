@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.20.3 (custom fork)
+
+- Overview: the account tiles show this month's figures (confirmed income, paid bills, manual corrections) instead of the totals since opening; the opening balance line is gone. The big number is still the current balance.
+- Accounts tab: new period dropdown (*This month*, *This year*, *Last 12 months*, *Since account opening* - the default). The tile figures follow the selection; the opening balance is only shown for *Since account opening*.
+- Accounts tab: new chart for the selected period with paid bills and manual expenses as bars (*Separate* side by side or *Grouped* stacked) and confirmed income as a line. It can be limited to one account and uses daily buckets for *This month* and monthly buckets otherwise.
+- Backend: `account_balances()` now also returns the current month per account (`month`), and the new websocket command `bill_tracker/accounts/report` returns per-account period totals plus the chart series. Balances themselves are calculated exactly as before.
+- Version bump so browsers reload the changed frontend files.
+
 ## 0.20.2 (custom fork)
 
 - Overview: the account tiles now look exactly like the ones in the *Accounts* tab (owner, opening balance, income, paid bills, manual corrections, combined balance).

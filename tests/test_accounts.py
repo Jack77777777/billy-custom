@@ -423,3 +423,121 @@ def test_account_routes_and_storage_are_in_manager():
         "bill_tracker/accounts/transfer/delete",
     ):
         assert route in api
+
+
+def _ledger(manager):
+    """Two accounts with income, bills and a manual correction over several months."""
+    first = add(manager, name="Giro", initial=1000, opening="2025-10-01", default=True)
+    second = add(manager, name="Spar", initial=50, opening="2026-02-01")
+    manager.incomes.extend([
+        {"received": True, "received_date": "2026-09-01", "actual_amount": 500, "account_id": first["id"]},
+        {"received": True, "received_date": "2026-10-05", "actual_amount": 1000, "account_id": first["id"]},
+        {"received": True, "received_date": "2026-10-06", "actual_amount": 80, "account_id": second["id"]},
+        {"received": True, "voided": True, "received_date": "2026-10-07", "actual_amount": 999, "account_id": first["id"]},
+    ])
+    manager.expenses.extend([
+        {"paid": True, "payment_date": "2026-09-20", "amount": 50, "account_id": first["id"]},
+        {"paid": True, "payment_date": "2026-10-10", "amount": 200, "account_id": first["id"]},
+        {"paid": True, "payment_date": "2026-10-11", "amount": 20, "account_id": second["id"]},
+        {"paid": False, "payment_date": "2026-10-12", "amount": 777, "account_id": first["id"]},
+    ])
+    stored = next(row for row in manager.accounts if row["id"] == first["id"])
+    stored.setdefault("balance_adjustments", []).extend([
+        {"id": "adj1", "date": "2026-10-12", "amount": -30, "note": ""},
+        {"id": "adj2", "date": "2026-08-03", "amount": 12.5, "note": ""},
+    ])
+    transfer(manager, first["id"], second["id"], amount=300, on="2026-10-14")
+    return first, second
+
+
+AS_OF = date(2026, 10, 18)
+
+
+def test_balances_expose_current_month_figures_next_to_cumulative_ones():
+    manager = AccountsHarness()
+    first, second = _ledger(manager)
+    result = manager.account_balances(AS_OF)
+    row = next(item for item in result["accounts"] if item["id"] == first["id"])
+    assert result["month_start"] == "2026-10-01"
+    assert row["month"] == {"income": 1000, "expenses": 200, "manual_income": 0, "manual_expenses": 30}
+    assert row["income"] == 1500 and row["expenses"] == 250  # cumulative stays untouched
+    assert row["manual_income"] == 12.5 and row["manual_expenses"] == 30
+    other = next(item for item in result["accounts"] if item["id"] == second["id"])
+    assert other["month"] == {"income": 80, "expenses": 20, "manual_income": 0, "manual_expenses": 0}
+    # Transfers move money but are neither income nor expenses.
+    assert row["balance"] == 1000 + 1500 - 250 - 300 + 12.5 - 30
+
+
+def test_report_month_uses_daily_buckets_and_period_totals():
+    manager = AccountsHarness()
+    first, second = _ledger(manager)
+    report = manager.account_report("month", as_of=AS_OF)
+    assert (report["start"], report["end"], report["granularity"]) == ("2026-10-01", "2026-10-18", "day")
+    assert len(report["series"]) == 18
+    by_key = {row["key"]: row for row in report["series"]}
+    assert by_key["2026-10-05"]["income"] == 1000
+    assert by_key["2026-10-06"]["income"] == 80
+    assert by_key["2026-10-10"]["expenses"] == 200
+    assert by_key["2026-10-12"]["manual_expenses"] == 30
+    assert by_key["2026-10-14"] == {"key": "2026-10-14", "income": 0, "expenses": 0, "manual_income": 0, "manual_expenses": 0}
+    totals = {row["id"]: row for row in report["accounts"]}
+    assert totals[first["id"]]["income"] == 1000 and totals[first["id"]]["expenses"] == 200
+    assert totals[second["id"]]["income"] == 80 and totals[second["id"]]["expenses"] == 20
+
+
+def test_report_year_and_last_twelve_months_use_monthly_buckets():
+    manager = AccountsHarness()
+    first, _ = _ledger(manager)
+    year = manager.account_report("year", as_of=AS_OF)
+    assert (year["start"], year["granularity"]) == ("2026-01-01", "month")
+    assert [row["key"] for row in year["series"]] == [f"2026-{month:02d}" for month in range(1, 11)]
+    month_rows = {row["key"]: row for row in year["series"]}
+    assert month_rows["2026-09"]["income"] == 500 and month_rows["2026-09"]["expenses"] == 50
+    assert month_rows["2026-10"]["income"] == 1080 and month_rows["2026-10"]["expenses"] == 220
+    assert month_rows["2026-08"]["manual_income"] == 12.5
+    last12 = manager.account_report("last12", as_of=AS_OF)
+    assert last12["start"] == "2025-11-01"
+    assert [row["key"] for row in last12["series"]][0] == "2025-11"
+    assert [row["key"] for row in last12["series"]][-1] == "2026-10"
+    assert len(last12["series"]) == 12
+    wrap = manager.account_report("last12", as_of=date(2026, 3, 9))
+    assert wrap["start"] == "2025-04-01" and len(wrap["series"]) == 12
+
+
+def test_report_since_opening_matches_cumulative_account_figures():
+    manager = AccountsHarness()
+    first, second = _ledger(manager)
+    report = manager.account_report("all", as_of=AS_OF)
+    assert report["start"] == "2025-10-01"  # earliest opening date
+    balances = manager.account_balances(AS_OF)
+    for row in balances["accounts"]:
+        mine = next(item for item in report["accounts"] if item["id"] == row["id"])
+        for key in ("income", "expenses", "manual_income", "manual_expenses"):
+            assert mine[key] == row[key], (row["name"], key)
+    assert sum(row["income"] for row in report["series"]) == 500 + 1000 + 80
+
+
+def test_report_series_can_be_limited_to_one_account_without_losing_tile_totals():
+    manager = AccountsHarness()
+    first, second = _ledger(manager)
+    report = manager.account_report("all", account_id=second["id"], as_of=AS_OF)
+    assert report["account_id"] == second["id"]
+    assert report["start"] == "2026-02-01"  # opening date of the selected account
+    assert sum(row["income"] for row in report["series"]) == 80
+    assert sum(row["expenses"] for row in report["series"]) == 20
+    totals = {row["id"]: row for row in report["accounts"]}
+    assert totals[first["id"]]["income"] == 1500, "tile totals still cover every account"
+
+
+def test_report_rejects_unknown_period_or_account_and_handles_future_accounts():
+    manager = AccountsHarness()
+    first, _ = _ledger(manager)
+    with pytest.raises(ValueError):
+        manager.account_report("decade", as_of=AS_OF)
+    with pytest.raises(ValueError):
+        manager.account_report("all", account_id="missing", as_of=AS_OF)
+    future = AccountsHarness()
+    add(future, name="Later", initial=0, opening="2026-10-25")
+    report = future.account_report("all", as_of=AS_OF)
+    assert report["start"] == report["end"] == "2026-10-18"
+    assert len(report["series"]) == 1
