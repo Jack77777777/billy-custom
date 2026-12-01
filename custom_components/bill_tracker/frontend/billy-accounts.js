@@ -181,6 +181,54 @@ Object.assign(ACCOUNT_OWNER_TEXT.de, {
   closeAccountExpenses: 'Ausgabenverlauf schließen',
   moreAccountExpenses: 'Weitere Ausgaben anzeigen ({shown} von {total})',
 })
+Object.assign(ACCOUNT_OWNER_TEXT.de, {
+  title: 'Konten',
+  intro: 'Verwalten Sie Ihre Konten und internen Umbuchungen ohne Bankanbindung.',
+  addAccount: 'Konto hinzufügen', editAccount: 'Konto bearbeiten',
+  accountName: 'Kontoname', accountType: 'Kontotyp',
+  defaultAccount: 'Standard für neue Rechnungen und Einnahmen',
+  setDefault: 'Als Standard festlegen', deleteAccount: 'Konto löschen',
+  confirmDeleteAccount: 'Dieses Konto löschen? Konten mit verknüpften Buchungen können nicht gelöscht werden.',
+  checking: 'Girokonto', savings: 'Sparkonto', cash: 'Bargeld',
+  prepaid: 'Prepaid-Karte', investment: 'Geldanlagen', other: 'Sonstiges',
+  total: 'Gesamtsaldo',
+  openingDate: 'Eröffnungsdatum',
+  openingBalance: 'Anfangssaldo',
+  adjustBalance: 'Aktuellen Saldo bearbeiten', currentBalance: 'Aktueller Saldo',
+  adjustmentHelp: 'Legen Sie den gewünschten aktuellen Saldo fest. Die Differenz wird heute als manuelle Einnahme oder Ausgabe erfasst, ohne frühere Buchungen zu ändern.',
+  adjustmentNote: 'Grund (optional)',
+  adjustmentUnchanged: 'Keine Änderung: Es wird keine manuelle Buchung erfasst.',
+  adjustmentInPreview: 'Manuelle Einnahme, die erfasst wird: {amount}',
+  adjustmentOutPreview: 'Manuelle Ausgabe, die erfasst wird: {amount}',
+  manualIncome: 'Manuelle Einnahme',
+  manualExpense: 'Manuelle Ausgabe',
+  setOpening: 'Erstes Konto anlegen',
+  editOpening: 'Konto bearbeiten',
+  setupHelp: 'Legen Sie beliebig viele Konten an. Vergeben Sie jeweils Name, Typ, Eröffnungsdatum und Anfangssaldo.',
+  dateHelp: 'Die Anfangssalden enthalten bereits alle Buchungen vor diesem Datum.',
+  scopeHelp: 'Salden enthalten bestätigte Einnahmen, bezahlte Rechnungen, abgeschlossene Umbuchungen und manuelle Saldokorrekturen. Manuelle Korrekturen ändern weder die tatsächlichen Rechnungen noch den Einnahmenverlauf oder die Ausgabenberichte. Geplante Ausgaben, offene Rechnungen, Prognosen und Erstattungen sind ausgeschlossen. Ältere, nicht zugeordnete Buchungen nutzen das Standardkonto der Migration.',
+  transfer: 'Umbuchung',
+  addTransfer: 'Umbuchung erfassen',
+  direction: 'Von Konto',
+  to: 'Nach {name}',
+  date: 'Umbuchungsdatum',
+  amount: 'Betrag',
+  note: 'Notiz (optional)',
+  transferHelp: 'Bewegt Geld zwischen zwei beliebigen Konten, ohne Einnahmen oder Ausgaben zu erzeugen.',
+  history: 'Kontobewegungen',
+  historyHelp: 'Umbuchungen und manuelle Einnahmen/Ausgaben, nach Datum sortiert.',
+  empty: 'Keine Umbuchungen oder manuellen Bewegungen erfasst.',
+  edit: 'Bearbeiten',
+  remove: 'Löschen',
+  save: 'Speichern',
+  cancel: 'Abbrechen',
+  confirmRemove: 'Diese Umbuchung löschen? Ihre Salden werden neu berechnet.',
+  incoming: 'Bestätigte Einnahmen',
+  outgoing: 'Bezahlte Rechnungen',
+  asOf: 'Saldo zum {date}',
+  needsTwo: 'Legen Sie mindestens zwei Konten an, um eine interne Umbuchung zu erfassen.',
+  accountError: 'Dieses Konto konnte nicht gespeichert werden.',
+})
 Object.assign(ACCOUNT_OWNER_TEXT.pt, {
   accountExpenses: 'Despesas pagas a partir de {name}',
   accountExpensesHelp: 'Faturas pagas e pagamentos recorrentes registados. Transferências e ajustes manuais aparecem separadamente.',
@@ -219,12 +267,14 @@ class BillyAccounts extends HTMLElement {
   static get observedAttributes() { return ['mode'] }
   attributeChangedCallback(name, previous, next) {
     if (name !== 'mode' || previous === next) return
-    this._mode = ['overview', 'settings'].includes(next) ? next : 'full'
+    this._mode = ['overview', 'settings', 'dashboard'].includes(next) ? next : 'full'
     if (this._data) this._render()
   }
   set hass(value) {
     const previousConnection = this._hass?.connection
     this._hass = value
+    // Embedded in the Overview: the parent owns loading and refreshing.
+    if (this._mode === 'dashboard') return
     if (!this.isConnected) return
     if (previousConnection !== value?.connection) {
       this._unsubscribeEvents()
@@ -234,9 +284,17 @@ class BillyAccounts extends HTMLElement {
   }
   set data(value) { this._data = value; this._render() }
   connectedCallback() {
+    if (this._mode === 'dashboard') {
+      if (this._data) this._render()
+      return
+    }
     this._subscribe()
     if (!this._data) this._load()
     else this._render()
+  }
+  get modalOpen() {
+    const modal = this.shadowRoot?.getElementById('accounts-modal')
+    return Boolean(modal && !modal.hidden)
   }
   disconnectedCallback() { this._unsubscribeEvents() }
   _unsubscribeEvents() {
@@ -413,6 +471,11 @@ class BillyAccounts extends HTMLElement {
       this.shadowRoot.textContent = this._error || this._t('loading')
       return
     }
+    if (this.modalOpen) {
+      this._renderPending = true
+      return
+    }
+    this._renderPending = false
     const balances = this._data.account_balances || {}
     const rows = balances.accounts || []
     const configured = rows.length > 0
@@ -426,8 +489,10 @@ class BillyAccounts extends HTMLElement {
           accountId: account.id, accountName: account.name,
         }))),
     ].sort((a, b) => b.date.localeCompare(a.date))
-    const manage = this._mode !== 'overview'
+    const dashboard = this._mode === 'dashboard'
+    const manage = this._mode !== 'overview' && !dashboard
     const transfers = this._mode !== 'settings'
+    const showDetails = transfers && !dashboard
     if (this._transferAccount !== 'all' && !rows.some(row => row.id === this._transferAccount)) {
       this._transferAccount = 'all'
       this._transferDirection = 'all'
@@ -454,17 +519,17 @@ class BillyAccounts extends HTMLElement {
     this.shadowRoot.innerHTML = `<style>${this._styles()}</style>
       <div class="account-page">
         ${this._error ? `<div class="error" role="alert">${e(this._error)}</div>` : ''}
-        <div class="header">
-          <div><h2>${e(this._t('title'))}</h2><p>${e(this._t('intro'))}</p></div>
+        <div class="header ${dashboard ? 'dashboard-toolbar' : ''}">
+          ${dashboard ? '' : `<div><h2>${e(this._t('title'))}</h2><p>${e(this._t('intro'))}</p></div>`}
           <div class="actions">
-            ${manage ? `<button type="button" class="primary" data-add-account ${!(this._data.payers || []).length ? 'disabled' : ''}>${e(this._t('addAccount'))}</button>` : `<button type="button" data-manage-accounts>${e(this._t('manageAccounts'))}</button>`}
+            ${dashboard ? '' : manage ? `<button type="button" class="primary" data-add-account ${!(this._data.payers || []).length ? 'disabled' : ''}>${e(this._t('addAccount'))}</button>` : `<button type="button" data-manage-accounts>${e(this._t('manageAccounts'))}</button>`}
             ${transfers && rows.length >= 2 ? `<button type="button" class="primary" data-add-transfer>${e(this._t('addTransfer'))}</button>` : ''}
           </div>
         </div>
         ${!(this._data.payers || []).length ? `<p class="hint">${e(this._t('noPayers'))}</p>` : ''}
         ${configured ? `
           <div class="account-cards">
-            ${rows.map((row) => `<article class="account-card ${!manage ? 'selectable' : ''} ${this._selectedAccount === row.id ? 'selected' : ''}" ${!manage ? `data-filter-outgoing="${e(row.id)}" role="button" tabindex="0" aria-label="${e(this._t('accountExpenses', { name: row.name }))}"` : ''}>
+            ${rows.map((row) => `<article class="account-card ${!manage && !dashboard ? 'selectable' : ''} ${this._selectedAccount === row.id ? 'selected' : ''}" ${!manage && !dashboard ? `data-filter-outgoing="${e(row.id)}" role="button" tabindex="0" aria-label="${e(this._t('accountExpenses', { name: row.name }))}"` : ''}>
               <div class="account-label">
                 <ha-icon icon="mdi:wallet-outline"></ha-icon>
                 <span>${e(row.name)}</span>
@@ -480,6 +545,9 @@ class BillyAccounts extends HTMLElement {
                 ${row.manual_income ? `<span>+${e(this._money(row.manual_income))} · ${e(this._t('manualIncome'))}</span>` : ''}
                 ${row.manual_expenses ? `<span>−${e(this._money(row.manual_expenses))} · ${e(this._t('manualExpense'))}</span>` : ''}
               </div>
+              ${dashboard ? `<div class="actions account-actions">
+                <button data-adjust-balance="${e(row.id)}">${e(this._t('adjustBalance'))}</button>
+              </div>` : ''}
               ${manage ? `<div class="actions account-actions">
                 <button data-edit-account="${e(row.id)}">${e(this._t('edit'))}</button>
                 <button data-adjust-balance="${e(row.id)}">${e(this._t('adjustBalance'))}</button>
@@ -494,8 +562,8 @@ class BillyAccounts extends HTMLElement {
               <small>${e(this._t('asOf', { date: balances.as_of }))}</small>
             </article>
           </div>
-          <p class="hint">${e(this._t('scopeHelp'))}</p>
-          ${transfers && selectedAccount ? `<section class="account-expenses" id="account-expenses">
+          ${dashboard ? '' : `<p class="hint">${e(this._t('scopeHelp'))}</p>`}
+          ${showDetails && selectedAccount ? `<section class="account-expenses" id="account-expenses">
             <div class="history-head">
               <div><h3>${e(this._t('accountExpenses', { name: selectedAccount.name }))}</h3>
                 <p class="hint">${e(this._t('accountExpensesHelp'))}</p></div>
@@ -511,8 +579,8 @@ class BillyAccounts extends HTMLElement {
               </article>`).join('') : `<div class="empty">${e(this._t('noAccountExpenses'))}</div>`}
             ${accountExpenses.length > visibleExpenses.length ? `<button type="button" data-more-account-expenses>${e(this._t('moreAccountExpenses', { shown: visibleExpenses.length, total: accountExpenses.length }))}</button>` : ''}
           </section>` : ''}
-          ${transfers && rows.length < 2 ? `<p class="hint">${e(this._t('needsTwo'))}</p>` : ''}
-          ${transfers ? `<section class="history">
+          ${showDetails && rows.length < 2 ? `<p class="hint">${e(this._t('needsTwo'))}</p>` : ''}
+          ${showDetails ? `<section class="history">
             <div class="history-head"><h3>${e(this._t('history'))}</h3>
               <span class="hint">${e(this._t('historyHelp'))}</span></div>
             <div class="transfer-filters">
@@ -622,7 +690,7 @@ class BillyAccounts extends HTMLElement {
     if (!modal) return
     modal.querySelector('#accounts-dialog').innerHTML = markup
     modal.hidden = false
-    const close = () => { modal.hidden = true }
+    const close = () => this._closeModal(modal)
     modal.querySelector('.backdrop').onclick = close
     modal.querySelector('[data-close]')?.addEventListener('click', close)
     modal.querySelector('form')?.addEventListener('submit', async (event) => {
@@ -630,6 +698,12 @@ class BillyAccounts extends HTMLElement {
       if (await onSave(new FormData(event.currentTarget))) close()
     })
     return modal
+  }
+  _closeModal(modal) {
+    modal.hidden = true
+    // Data that arrived while the dialog was open is applied now.
+    if (this._renderPending) this._render()
+    this.dispatchEvent(new CustomEvent('billy-accounts-modal-closed', { bubbles: true, composed: true }))
   }
   _openAccount(id = null) {
     const row = (this._data?.accounts || []).find((item) => item.id === id)
@@ -788,6 +862,7 @@ class BillyAccounts extends HTMLElement {
       .transfer-amount{font-size:15px;white-space:nowrap}.empty{padding:35px 15px;text-align:center;color:var(--secondary-text-color)}
       .setup{background:var(--secondary-background-color);border:1px solid var(--divider-color);border-radius:13px;padding:35px 20px;text-align:center;display:flex;align-items:center;flex-direction:column;gap:13px}
       .setup ha-icon{--mdc-icon-size:44px;color:var(--primary-color)}.setup p{max-width:570px;color:var(--secondary-text-color);font-size:14px;line-height:1.65}
+      .dashboard-toolbar{justify-content:flex-end}.dashboard-toolbar:not(:has(button)){display:none}
       .modal[hidden]{display:none}.modal{position:fixed;inset:0;z-index:10000;display:grid;place-items:center;padding:16px}
       .backdrop{position:absolute;inset:0;background:rgba(0,0,0,.55)}
       .dialog{position:relative;z-index:1;background:var(--card-background-color);border-radius:14px;width:min(650px,100%);max-height:90vh;overflow:auto;padding:24px;box-shadow:0 20px 60px rgba(0,0,0,.28)}

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.20.2 (custom fork)
+
+- Overview: the account tiles now look exactly like the ones in the *Accounts* tab (owner, opening balance, income, paid bills, manual corrections, combined balance).
+- Overview: *Record a transfer* and *Edit current balance* open their dialogs directly on the overview; no more jumping to another tab. The overview no longer re-renders underneath an open dialog, and the dialogs in the Accounts tab and Settings keep their typed values when new data arrives.
+- German translations for the account tiles and dialogs (*Umbuchung erfassen*, *Aktuellen Saldo bearbeiten*, *Gesamtsaldo*, …); they previously fell back to English.
+- Overview: removed the *Manage accounts* button and the "still open this month" caption in front of the monthly open total (the sum itself stays).
+
 ## 0.20.1 (custom fork)
 
 - Added bank-account balances and recent account movements to the Billy overview.

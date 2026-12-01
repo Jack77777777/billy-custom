@@ -796,7 +796,6 @@ export const BILLY_PANEL_EXTRA_TEXT = {
     income: 'Einnahmen',
     accounts: 'Konten',
     accountOverviewSubtitle: 'Aktuelle Kontostände und letzte Kontobewegungen',
-    viewAccounts: 'Konten verwalten',
     recentAccountMovements: 'Letzte Kontobewegungen',
     noAccountMovements: 'Noch keine Kontobewegungen erfasst.',
     combinedAccountBalance: 'Gesamtsaldo',

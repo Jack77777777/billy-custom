@@ -36,7 +36,7 @@ Billy is an open-source Home Assistant custom integration for organizing househo
 | **Income tracking** | Record confirmed or expected income, including variable recurring salaries and one-time receipts. |
 | **Automatic bill parsing** | Use Home Assistant IMAP sources and community YAML parsers to extract supported invoices from emails and PDFs. |
 | **Parser community** | Discover providers across multiple countries, install and test parsers, share your own, and provide version-scoped feedback. |
-| **Native Home Assistant UI** | A dedicated `/billy` sidebar with seven compact Lovelace dashboard widgets, localized in six languages. |
+| **Native Home Assistant UI** | A dedicated `/billy` sidebar with eight compact Lovelace dashboard widgets, localized in six languages. |
 
 ## Explore Billy
 
@@ -114,7 +114,7 @@ For detailed configuration and security constraints, see [Income & document arch
 - [Changelog — version-by-version updates](CHANGELOG.md)
 - [GitHub issues and feature requests](https://github.com/Jack77777777/billy-custom/issues)
 
-The deprecated `custom:bill-tracker-card` remains available to existing dashboards during Billy 0.x, but new dashboards should use the seven dedicated widgets. For Lovelace installations in YAML resource mode, register `/bill_tracker/billy-lovelace.js?v=0.20.0-r1` as a JavaScript module; keep the legacy `bill-tracker-card.js` resource only if an existing dashboard still uses it.
+The deprecated `custom:bill-tracker-card` remains available to existing dashboards during Billy 0.x, but new dashboards should use the eight dedicated widgets. For Lovelace installations in YAML resource mode, register `/bill_tracker/billy-lovelace.js?v=0.20.0-r1` as a JavaScript module; keep the legacy `bill-tracker-card.js` resource only if an existing dashboard still uses it.
 
 ## Contributing and support
 
@@ -123,4 +123,4 @@ Bug reports, parser requests and improvements are welcome through [Billy issues]
 Personal fork maintained by [@Jack77777777](https://github.com/Jack77777777). Original project and upstream attribution: [@robin994](https://github.com/robin994) · [robin994/billy](https://github.com/robin994/billy).
 
 ---
-**Billy 0.20.0** · Open source · Home Assistant integration
+**Billy 0.20.2** · Open source · Home Assistant integration
