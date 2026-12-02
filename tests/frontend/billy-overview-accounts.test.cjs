@@ -435,3 +435,23 @@ test('the "Unpaid this month" sum shares the title line and keeps its highlighte
   const css = panel.shadowRoot.querySelector('style').textContent
   assert.match(css, /\.month-open-total\{[^}]*background:color-mix/, 'highlighted background is kept')
 })
+
+test('"Unpaid this month" lists the provider after the due date, like the Bills tab', (t) => {
+  const { panel } = dashboardFixture(t, 'de')
+  panel._data = {
+    ...panel._data,
+    current_month_unpaid_bills: [
+      { id: 'b1', category: 'Internet', amount: 10, due_date: '2026-12-03', provider: 'Telekom' },
+      { id: 'b2', category: 'Strom', amount: 20, due_date: '2026-12-05', provider: '' },
+      { id: 'b3', category: 'Wasser', amount: 30, due_date: '2026-12-07', provider: 'Stadtwerke', is_placeholder: true },
+    ],
+    current_month_recurring: [{ id: 'r1', name: 'Netflix', amount: 12, due_date: '2026-12-09' }],
+  }
+  panel._render()
+  const lines = [...panel.shadowRoot.querySelectorAll('.breakdown-panel .compact-row small')].map((node) => node.textContent)
+  assert.match(lines[0], /^Fällig: .*2026 · Telekom$/, 'provider follows the due date')
+  assert.doesNotMatch(lines[1], /·/, 'no provider, nothing added')
+  assert.match(lines[2], /^Vorläufige Rechnung.* · Fällig: .*2026 · Stadtwerke$/)
+  assert.doesNotMatch(lines[3], /undefined|Telekom/)
+  assert.match(lines[3], /^Wiederkehrende Ausgaben · Fällig:/)
+})

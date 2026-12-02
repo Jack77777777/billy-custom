@@ -1181,6 +1181,7 @@ class BillTrackerManager(IncomeMixin, AccountMixin):
              "category": str((self.category(x["category_id"]) or {}).get("name", "")),
              "amount": x["amount"], "due_date": x.get("due_date"),
              "is_placeholder": bool(x.get("is_placeholder", False)),
+             "provider": str(x.get("provider") or ""),
              "year": int(x["paid_year"]), "month": int(x["paid_month"])}
             for x in self.expenses if not x.get("paid", False)
             and not x.get("scheduled_autopay_date")

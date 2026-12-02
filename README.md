@@ -123,4 +123,4 @@ Bug reports, parser requests and improvements are welcome through [Billy issues]
 Personal fork maintained by [@Jack77777777](https://github.com/Jack77777777). Original project and upstream attribution: [@robin994](https://github.com/robin994) · [robin994/billy](https://github.com/robin994/billy).
 
 ---
-**Billy 0.20.4** · Open source · Home Assistant integration
+**Billy 0.20.5** · Open source · Home Assistant integration

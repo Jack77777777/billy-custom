@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.20.5 (custom fork)
+
+- Overview: in *Unpaid this month* the provider of a bill now follows the due date on the second line (for example `Due: 03 Dec 2026 · Telekom`), in the same format as the Bills tab. Bills without a provider and recurring expenses are unchanged.
+- Backend: `current_month_unpaid_bills` (also in the sensor attributes) now includes the `provider` of each bill.
+
 ## 0.20.4 (custom fork)
 
 - Bills: new option **Mark as paid automatically on the due date** in the bill form (with an optional *Also mark joint-account reimbursement complete*). The bill pays itself on its due date, also after a Home Assistant restart; a due date in the past or today is booked immediately. Editing a bill can switch the option on, move it with the due date, or switch it off again.

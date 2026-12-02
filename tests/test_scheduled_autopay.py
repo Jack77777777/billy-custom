@@ -222,3 +222,11 @@ def test_bill_type_default_survives_save_and_load(manager):
     assert stored["default_autopay"] is True and stored["default_autopay_joint"] is True
     legacy = next(item for item in manager.categories if item["id"] == "electricity")
     assert not legacy.get("default_autopay"), "existing types default to off"
+
+
+def test_open_month_checklist_carries_the_provider(manager):
+    with_provider = add(manager, due_date="2026-10-20", provider="Stadtwerke")
+    without = add(manager, due_date="2026-10-21")
+    rows = {row["id"]: row for row in manager.current_month_unpaid_bills()}
+    assert rows[with_provider["id"]]["provider"] == "Stadtwerke"
+    assert rows[without["id"]]["provider"] == ""
