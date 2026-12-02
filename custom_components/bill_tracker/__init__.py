@@ -365,6 +365,8 @@ _EXPENSE_SCHEMA = {
     vol.Optional("document_url"): str,
     vol.Optional("account_id"): str,
     vol.Optional("house_id"): str,
+    vol.Optional("autopay"): bool,
+    vol.Optional("autopay_joint"): bool,
 }
 
 
@@ -394,6 +396,8 @@ def _expense_kwargs(msg):
         "document_url": msg.get("document_url"),
         "account_id": msg.get("account_id"),
         "house_id": msg.get("house_id"),
+        "scheduled_autopay": msg.get("autopay"),
+        "scheduled_autopay_joint": msg.get("autopay_joint"),
     }
 
 
@@ -1212,6 +1216,8 @@ _CATEGORY_COMMON = {
     vol.Optional("consumption_unit", default=""): str,
     vol.Optional("default_provider", default=""): str,
     vol.Optional("default_contract", default=""): str,
+    vol.Optional("default_autopay"): bool,
+    vol.Optional("default_autopay_joint"): bool,
     vol.Optional("document_archive"): {
         vol.Optional("enabled", default=False): bool,
         vol.Optional("subpath", default="billy/documents"): str,
@@ -1262,6 +1268,8 @@ async def ws_category_add(hass, connection, msg):
             consumption_unit=msg.get("consumption_unit", ""),
             default_provider=msg.get("default_provider", ""),
             default_contract=msg.get("default_contract", ""),
+            default_autopay=msg.get("default_autopay", False),
+            default_autopay_joint=msg.get("default_autopay_joint", False),
             placeholder=msg.get("placeholder"),
             house_placeholders=msg.get("house_placeholders"),
             document_archive=msg.get("document_archive"),
@@ -1297,6 +1305,8 @@ async def ws_category_update(hass, connection, msg):
             consumption_unit=msg.get("consumption_unit", ""),
             default_provider=msg.get("default_provider", ""),
             default_contract=msg.get("default_contract", ""),
+            default_autopay=msg.get("default_autopay"),
+            default_autopay_joint=msg.get("default_autopay_joint"),
             placeholder=msg.get("placeholder"),
             house_placeholders=msg.get("house_placeholders"),
             document_archive=msg.get("document_archive"),

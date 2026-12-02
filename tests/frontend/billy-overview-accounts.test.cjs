@@ -409,3 +409,29 @@ test('only the Accounts tab loads reports and shows the period controls', async 
   assert.equal(settings.shadowRoot.querySelector('.account-chart'), null)
   assert.equal(reportCalls(calls).length, 0)
 })
+
+test('The open total sits in the panel header on the same line as the title', (t) => {
+  const { panel } = dashboardFixture(t)
+  panel._render()
+  const head = [...panel.shadowRoot.querySelectorAll('.panel-head')]
+    .find((node) => node.querySelector('.month-open-total'))
+  assert.ok(head, 'total is part of the header row')
+  assert.match(head.querySelector('h2').textContent, /Unpaid this month|offen/i)
+  assert.match(head.querySelector('.month-open-total').textContent, /10[.,]50/)
+  assert.equal(panel.shadowRoot.querySelectorAll('.month-open-total').length, 1)
+  const list = panel._dueThisMonth()
+  assert.doesNotMatch(list, /month-open-total/, 'the list itself no longer repeats the total')
+})
+
+test('the "Unpaid this month" sum shares the title line and keeps its highlighted box', (t) => {
+  const { panel } = dashboardFixture(t)
+  panel._render()
+  const head = [...panel.shadowRoot.querySelectorAll('.breakdown-panel .panel-head')]
+    .find((node) => node.querySelector('.month-open-total'))
+  assert.ok(head, 'the sum is part of the panel header')
+  assert.match(head.querySelector('h2').textContent, /Unpaid this month/)
+  assert.equal(panel.shadowRoot.querySelectorAll('.month-open-total').length, 1)
+  assert.equal(head.parentElement.querySelector(':scope > .month-open-total'), null, 'not repeated above the list')
+  const css = panel.shadowRoot.querySelector('style').textContent
+  assert.match(css, /\.month-open-total\{[^}]*background:color-mix/, 'highlighted background is kept')
+})

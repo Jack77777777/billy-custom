@@ -199,6 +199,16 @@ delete or reinterpret those earlier records automatically.
 
 For provider invoices that need a paid/unpaid monthly checklist, enable **Create an unpaid bill each period** in **Settings → Bill types**. See [Monthly bill checklist](docs/BILL_PLACEHOLDERS.md).
 
+## Pay bills automatically on the due date
+
+A bill can mark itself as paid on its due date. This also works after a Home Assistant restart.
+
+- **Single bill:** in the bill form, tick **Mark as paid automatically on the due date**. A due date is required. Optionally tick **Also mark joint-account reimbursement complete** so the reimbursement is settled together with the payment. The bills list shows these bills as *scheduled* until the due date; they are not counted as open in *Unpaid this month*.
+- **Bill type:** in **Settings → Bill types**, tick **Pay new bills of this type automatically on the due date**. New bills of this type then start with the box already ticked; you can still untick it for each bill. Existing bills are not changed.
+- A due date in the past or today is booked immediately when you save the bill.
+- Bills you tick as *Provider paid* are never scheduled.
+- Bills created by the email parsers keep using the automatic-payment setting of the parser.
+
 ## Spending totals per bill type
 
 In **Bills**, the **Spending by bill type** report lets you select a bill
@@ -345,7 +355,7 @@ When a new parser version is published, its feedback starts from zero. Votes for
 
 Billy ships eight supported dashboard widgets alongside the `/billy` sidebar application. They share the Billy WebSocket backend rather than duplicating business logic.
 
-The widget pack is registered automatically via `/bill_tracker/billy-lovelace.js?v=0.20.3-r1`. No manual resource URLs are required for a storage-mode installation. Existing legacy cards remain compatible via the separately registered `/bill_tracker/bill-tracker-card.js?v=0.20.3-r1` host until Billy 1.0.0.
+The widget pack is registered automatically via `/bill_tracker/billy-lovelace.js?v=0.20.4-r1`. No manual resource URLs are required for a storage-mode installation. Existing legacy cards remain compatible via the separately registered `/bill_tracker/bill-tracker-card.js?v=0.20.4-r1` host until Billy 1.0.0.
 
 Available cards:
 

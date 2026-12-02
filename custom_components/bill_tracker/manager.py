@@ -461,6 +461,8 @@ class BillTrackerManager(IncomeMixin, AccountMixin):
         consumption_unit: str = "",
         default_provider: str = "",
         default_contract: str = "",
+        default_autopay: bool = False,
+        default_autopay_joint: bool = False,
         placeholder: dict[str, Any] | None = None,
         house_placeholders: dict[str, dict[str, Any]] | None = None,
         document_archive: dict[str, Any] | None = None,
@@ -482,6 +484,8 @@ class BillTrackerManager(IncomeMixin, AccountMixin):
             "consumption_unit": self._normalize_consumption_unit(consumption_unit),
             "default_provider": self._normalize_optional_text(default_provider, 100),
             "default_contract": self._normalize_optional_text(default_contract, 100),
+            "default_autopay": bool(default_autopay),
+            "default_autopay_joint": bool(default_autopay and default_autopay_joint),
             "document_archive": normalize_archive_config(document_archive),
         }
         item["placeholder"] = self._normalize_placeholder_config(item, placeholder)
@@ -506,6 +510,8 @@ class BillTrackerManager(IncomeMixin, AccountMixin):
         consumption_unit: str = "",
         default_provider: str = "",
         default_contract: str = "",
+        default_autopay: bool | None = None,
+        default_autopay_joint: bool | None = None,
         placeholder: dict[str, Any] | None = None,
         house_placeholders: dict[str, dict[str, Any]] | None = None,
         document_archive: dict[str, Any] | None = None,
@@ -532,6 +538,11 @@ class BillTrackerManager(IncomeMixin, AccountMixin):
             )
             if house_placeholders is not None else item.get("house_placeholders")
         )
+        autopay = bool(item.get("default_autopay")) if default_autopay is None else bool(default_autopay)
+        autopay_joint = (
+            bool(item.get("default_autopay_joint")) if default_autopay_joint is None
+            else bool(default_autopay_joint)
+        )
         item.update(
             {
                 "name": name,
@@ -548,6 +559,8 @@ class BillTrackerManager(IncomeMixin, AccountMixin):
                 "consumption_unit": self._normalize_consumption_unit(consumption_unit),
                 "default_provider": self._normalize_optional_text(default_provider, 100),
                 "default_contract": self._normalize_optional_text(default_contract, 100),
+                "default_autopay": autopay,
+                "default_autopay_joint": bool(autopay and autopay_joint),
                 "placeholder": placeholder_config,
                 "document_archive": normalize_archive_config(
                     document_archive if document_archive is not None else item.get("document_archive")
@@ -601,6 +614,7 @@ class BillTrackerManager(IncomeMixin, AccountMixin):
         house_id: str | None = None,
         scheduled_autopay_date: str | None = None,
         scheduled_autopay_joint: bool = False,
+        scheduled_autopay: bool | None = None,
     ) -> dict[str, Any]:
         category = self._resolve_category(category_id, category_name)
         self._validate_date(year, month)
@@ -616,12 +630,19 @@ class BillTrackerManager(IncomeMixin, AccountMixin):
         )
         normalized_payment_date = self._normalize_optional_iso_date(payment_date)
         normalized_due_date = self._normalize_optional_iso_date(due_date)
+        if scheduled_autopay and not paid and not scheduled_autopay_date:
+            # Pay automatically on the due date of this bill.
+            if not normalized_due_date:
+                raise ValueError("Automatic payment needs a due date")
+            scheduled_autopay_date = normalized_due_date
         scheduled_date = self._normalize_optional_iso_date(scheduled_autopay_date)
         if scheduled_date and scheduled_date != normalized_due_date:
             raise ValueError("Scheduled payment must match the bill due date")
+        settle_joint_now = False
         if scheduled_date and scheduled_date <= dt_util.now().date().isoformat():
             paid = True
             normalized_payment_date = scheduled_date
+            settle_joint_now = bool(scheduled_autopay_joint)
             scheduled_date = None
         if paid:
             scheduled_date = None
@@ -672,6 +693,8 @@ class BillTrackerManager(IncomeMixin, AccountMixin):
             "house_id": self._resolve_house_id(house_id),
             "created_at": datetime.now().astimezone().isoformat(timespec="seconds"),
         }
+        if settle_joint_now:
+            self._settle_joint_reimbursement(item)
         self._store_real_expense(item)
         self._sort()
         await self._save_and_notify()
@@ -706,6 +729,8 @@ class BillTrackerManager(IncomeMixin, AccountMixin):
         document_url: str | None = None,
         account_id: str | None = None,
         house_id: str | None = None,
+        scheduled_autopay: bool | None = None,
+        scheduled_autopay_joint: bool | None = None,
     ) -> dict[str, Any] | None:
         category = self._resolve_category(category_id, category_name)
         self._validate_date(year, month)
@@ -766,6 +791,26 @@ class BillTrackerManager(IncomeMixin, AccountMixin):
                 due_date is not None and normalized_due_date != item.get("due_date")
             ):
                 scheduled_date = None
+            joint_flag = bool(item.get("scheduled_autopay_joint"))
+            settle_joint_now = False
+            if scheduled_autopay is not None:
+                # The edit form states explicitly whether this bill pays itself.
+                resolved_due_date = (
+                    normalized_due_date if due_date is not None else item.get("due_date")
+                )
+                if scheduled_autopay and not resolved_paid:
+                    if not resolved_due_date:
+                        raise ValueError("Automatic payment needs a due date")
+                    scheduled_date = resolved_due_date
+                elif not scheduled_autopay:
+                    scheduled_date = None
+                if scheduled_autopay_joint is not None:
+                    joint_flag = bool(scheduled_autopay_joint)
+                if scheduled_date and scheduled_date <= dt_util.now().date().isoformat():
+                    resolved_paid = True
+                    resolved_payment_date = scheduled_date
+                    settle_joint_now = joint_flag
+                    scheduled_date = None
             reimbursement_changed = (
                 round(float(item.get("amount", 0.0) or 0.0), 2) != round(float(amount), 2)
                 or str(item.get("payer_id") or "") != str(resolved_payer or "")
@@ -808,9 +853,7 @@ class BillTrackerManager(IncomeMixin, AccountMixin):
                     ),
                     "paid": resolved_paid,
                     "scheduled_autopay_date": scheduled_date,
-                    "scheduled_autopay_joint": bool(
-                        scheduled_date and item.get("scheduled_autopay_joint")
-                    ),
+                    "scheduled_autopay_joint": bool(scheduled_date and joint_flag),
                     "exclude_from_estimates": (
                         bool(exclude_from_estimates)
                         if exclude_from_estimates is not None
@@ -836,6 +879,8 @@ class BillTrackerManager(IncomeMixin, AccountMixin):
                     ),
                 }
             )
+            if settle_joint_now:
+                self._settle_joint_reimbursement(item)
             self._sort()
             await self._save_and_notify()
             if document_changed:
@@ -909,12 +954,16 @@ class BillTrackerManager(IncomeMixin, AccountMixin):
             item["scheduled_autopay_date"] = None
             item["scheduled_autopay_joint"] = False
             if joint:
-                reimbursement = self._expense_reimbursement_state(item)
-                if reimbursement["status"] != "none" and not reimbursement["has_recorded_settlement"]:
-                    item["reimbursement_manual_done"] = True
-                    item["reimbursement_manual_at"] = now
+                self._settle_joint_reimbursement(item, now)
             changed = True
         return changed
+
+    def _settle_joint_reimbursement(self, item: dict[str, Any], now: str | None = None) -> None:
+        """Mark the joint-account reimbursement of an automatically paid bill as done."""
+        reimbursement = self._expense_reimbursement_state(item)
+        if reimbursement["status"] != "none" and not reimbursement["has_recorded_settlement"]:
+            item["reimbursement_manual_done"] = True
+            item["reimbursement_manual_at"] = now or datetime.now().astimezone().isoformat(timespec="seconds")
 
     async def async_sync_scheduled_autopay(self) -> bool:
         changed = self._sync_scheduled_autopay()
@@ -3900,6 +3949,8 @@ class BillTrackerManager(IncomeMixin, AccountMixin):
                 ),
                 "default_provider": self._normalize_optional_text(raw.get("default_provider", ""), 100),
                 "default_contract": self._normalize_optional_text(raw.get("default_contract", ""), 100),
+                "default_autopay": bool(raw.get("default_autopay", False)),
+                "default_autopay_joint": bool(raw.get("default_autopay", False) and raw.get("default_autopay_joint", False)),
             }
             try:
                 item["default_split"] = self._normalize_split(raw["default_split"]) if raw.get("default_split") else []

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.20.4 (custom fork)
+
+- Bills: new option **Mark as paid automatically on the due date** in the bill form (with an optional *Also mark joint-account reimbursement complete*). The bill pays itself on its due date, also after a Home Assistant restart; a due date in the past or today is booked immediately. Editing a bill can switch the option on, move it with the due date, or switch it off again.
+- Bill types: new setting **Pay new bills of this type automatically on the due date** (and the joint-reimbursement option). New bills of that type start with the box ticked; the bill type list shows a badge. Existing bills are not changed.
+- Backend: the websocket commands for bills accept `autopay` / `autopay_joint`; bill types store `default_autopay` / `default_autopay_joint`. No data migration required.
+- Overview: the total of *Unpaid this month* now sits on the same line as the title, keeping its highlighted background.
+- Texts in English, German and Italian; other languages fall back to English.
+
 ## 0.20.3 (custom fork)
 
 - Overview: the account tiles show this month's figures (confirmed income, paid bills, manual corrections) instead of the totals since opening; the opening balance line is gone. The big number is still the current balance.
