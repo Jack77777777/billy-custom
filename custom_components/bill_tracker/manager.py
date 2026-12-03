@@ -1184,7 +1184,6 @@ class BillTrackerManager(IncomeMixin, AccountMixin):
              "provider": str(x.get("provider") or ""),
              "year": int(x["paid_year"]), "month": int(x["paid_month"])}
             for x in self.expenses if not x.get("paid", False)
-            and not x.get("scheduled_autopay_date")
             and ((int(x["paid_year"]), int(x["paid_month"])) == (today.year, today.month)
                  or str(x.get("due_date") or "").startswith(f"{key}-"))
         ]

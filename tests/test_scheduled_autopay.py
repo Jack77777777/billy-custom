@@ -17,9 +17,11 @@ def test_scheduled_bill_stays_unpaid_until_due_and_sync_is_idempotent(manager):
     assert bill["paid"] is False
     assert bill["payment_date"] is None
     assert bill["scheduled_autopay_date"] == "2026-10-20"
-    assert manager.current_month_unpaid_bills() == []
+    # Still unpaid until the due date, so it stays in the open-this-month list.
+    assert [row["id"] for row in manager.current_month_unpaid_bills()] == [bill["id"]]
     assert manager._sync_scheduled_autopay(date(2026, 10, 19)) is False
     assert manager._sync_scheduled_autopay(date(2026, 10, 20)) is True
+    assert manager.current_month_unpaid_bills() == []  # paid now, no longer open
     settled = manager._public_expense(manager.expenses[0])
     assert settled["payment_status"] == "paid"
     assert settled["payment_date"] == "2026-10-20"

@@ -947,6 +947,8 @@ export const BILLY_PANEL_EXTRA_TEXT = {
     allYears: 'Alle Jahre',
     providerPaid: 'Anbieter bezahlt',
     providerUnpaid: 'Anbieter offen',
+    providerScheduled: 'Zahlung geplant',
+    excludedFromEstimates: 'Von Schätzungen ausgenommen',
     reimbursementPending: 'Zu erstatten',
     reimbursementDone: 'Erstattet',
     reimbursementPartial: 'Teilweise erstattet',

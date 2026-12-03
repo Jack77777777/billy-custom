@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.20.6 (custom fork)
+
+- Bills with automatic payment stay in *Unpaid this month* (and in its total) until their due date; on that day they are marked as paid and drop out. The sensor attributes `current_month_unpaid_bills` / `current_month_unpaid_total` and the Upcoming widget filter follow the same rule.
+- German texts for *Scheduled payment* (`Zahlung geplant`) and *Excluded from estimates* (`Von Schätzungen ausgenommen`).
+
 ## 0.20.5 (custom fork)
 
 - Overview: in *Unpaid this month* the provider of a bill now follows the due date on the second line (for example `Due: 03 Dec 2026 · Telekom`), in the same format as the Bills tab. Bills without a provider and recurring expenses are unchanged.
