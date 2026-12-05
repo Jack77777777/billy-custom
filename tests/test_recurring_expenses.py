@@ -212,6 +212,10 @@ def test_current_month_recurring_includes_mortgage_rules():
     assert rows[0]["kind"] == "mortgage"
     assert rows[0]["amount"] == 800
     assert rows[0]["due_date"] == "2026-08-15"
+    assert rows[0]["autopay"] is False
+
+    manager.recurring_expenses[0]["autopay"] = True
+    assert manager.recurring_month_items(2026, 8)[0]["autopay"] is True
 
 
 def test_recurring_chart_history_starts_from_activation_not_creation_date():

@@ -1,13 +1,13 @@
-import './billy-parser-manager.js?v=0.20.6-r1'
-import './billy-accounts.js?v=0.20.6-r1'
-import { billyCategoryLabel } from './bill-tracker-i18n.js?v=0.20.6-r1'
+import './billy-parser-manager.js?v=0.20.7-r1'
+import './billy-accounts.js?v=0.20.7-r1'
+import { billyCategoryLabel } from './bill-tracker-i18n.js?v=0.20.7-r1'
 import {
   BILLY_ERROR_TEXT,
   BILLY_PANEL_EXTRA_TEXT,
   BILLY_PLACEHOLDER_TEXT,
-} from './billy-extra-i18n.js?v=0.20.6-r1'
+} from './billy-extra-i18n.js?v=0.20.7-r1'
 
-const BILLY_PANEL_VERSION = '0.20.6'
+const BILLY_PANEL_VERSION = '0.20.7'
 
 const TEXT = {
   en: {
@@ -2024,7 +2024,7 @@ class BillyDashboard extends HTMLElement {
     return `<div class="compact-list">${rows
       .map(
         (row) => `<div class="compact-row">
-          <div><strong>${escapeHtml(row.source === 'recurring' ? row.name || '' : this._billCategoryLabel(row))}</strong><small>${escapeHtml([row.source === 'recurring' ? this._t('recurringExpenses') : row.is_placeholder ? this._t('placeholderBill') : '', row.due_date ? `${this._t('due')}: ${this._date(row.due_date)}` : this._t('unpaidThisMonth'), row.source === 'recurring' ? this._t(row.due_date > today ? 'recurringFutureInstallment' : 'recurringUnpaidInstallment') : row.provider].filter(Boolean).join(' · '))}</small></div>
+          <div><strong>${escapeHtml(row.source === 'recurring' ? row.name || '' : this._billCategoryLabel(row))}</strong><small>${escapeHtml([row.source === 'recurring' ? this._t('recurringExpenses') : row.is_placeholder ? this._t('placeholderBill') : '', row.due_date ? `${this._t('due')}: ${this._date(row.due_date)}` : this._t('unpaidThisMonth'), row.source === 'recurring' ? this._t(row.due_date > today ? 'recurringFutureInstallment' : 'recurringUnpaidInstallment') : row.provider, row.autopay ? this._t('autopayBadge') : ''].filter(Boolean).join(' · '))}</small></div>
           <strong>${escapeHtml(this._money(row.amount))}</strong>
         </div>`,
       )
@@ -6266,7 +6266,7 @@ class BillyPanel extends HTMLElement {
       return
     }
     if (!this._incomePromise) {
-      this._incomePromise = import('./billy-income.js?v=0.20.6-r1').catch((error) => {
+      this._incomePromise = import('./billy-income.js?v=0.20.7-r1').catch((error) => {
         this._incomePromise = null
         for (const id of ['income-panel', 'recurring-income-panel']) {
           const section = this.shadowRoot?.getElementById(id)
@@ -6286,7 +6286,7 @@ class BillyPanel extends HTMLElement {
     }
     if (!this._reimbursementHistoryPromise) {
       this._reimbursementHistoryPromise = import(
-        './billy-reimbursement-history.js?v=0.20.6-r1'
+        './billy-reimbursement-history.js?v=0.20.7-r1'
       ).catch((error) => {
         this._reimbursementHistoryPromise = null
         const section = this.shadowRoot?.querySelector(

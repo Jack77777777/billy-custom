@@ -1,5 +1,5 @@
-const BILLY_FRONTEND_VERSION = '0.20.6'
-const BILLY_FRONTEND_CACHE_VERSION = '0.20.6-r1'
+const BILLY_FRONTEND_VERSION = '0.20.7'
+const BILLY_FRONTEND_CACHE_VERSION = '0.20.7-r1'
 const BILLY_IMPL_URL = `/bill_tracker/bill-tracker-card-impl.js?v=${BILLY_FRONTEND_CACHE_VERSION}`
 
 const BOOTSTRAP_TEXT = {

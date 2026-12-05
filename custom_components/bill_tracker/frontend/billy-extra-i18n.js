@@ -12,7 +12,9 @@ export const BILLY_PLACEHOLDER_TEXT = {
     "placeholderStartHelp": "Leave empty to use bill history, or the current month without history. Cadence follows this month; days beyond month-end use the last day.",
     "placeholderBill": "Provisional bill — confirm amount",
     "unpaidThisMonth": "Unpaid this month",
-    "allUpcoming": "All upcoming expenses"
+    "allUpcoming": "All upcoming expenses",
+    "close": "Close",
+    "bill": "Bill"
   },
   "it": {
     "autoPlaceholder": "Crea una bolletta da pagare a ogni periodo",
@@ -27,7 +29,9 @@ export const BILLY_PLACEHOLDER_TEXT = {
     "placeholderStartHelp": "Lascia vuoto per usare lo storico, oppure il mese corrente se manca. La periodicità parte da questo mese; i giorni oltre la fine del mese diventano l’ultimo giorno.",
     "placeholderBill": "Bolletta provvisoria — conferma l’importo",
     "unpaidThisMonth": "Da pagare questo mese",
-    "allUpcoming": "Tutte le prossime spese"
+    "allUpcoming": "Tutte le prossime spese",
+    "close": "Chiudi",
+    "bill": "Bolletta"
   },
   "es": {
     "autoPlaceholder": "Crear una factura pendiente cada periodo",
@@ -42,7 +46,9 @@ export const BILLY_PLACEHOLDER_TEXT = {
     "placeholderStartHelp": "Déjalo vacío para usar el historial, o el mes actual sin historial. La frecuencia parte de este mes; los días que superen el mes usan su último día.",
     "placeholderBill": "Factura provisional — confirma el importe",
     "unpaidThisMonth": "Pendientes este mes",
-    "allUpcoming": "Todos los próximos gastos"
+    "allUpcoming": "Todos los próximos gastos",
+    "close": "Cerrar",
+    "bill": "Factura"
   },
   "fr": {
     "autoPlaceholder": "Créer une facture impayée à chaque période",
@@ -57,7 +63,9 @@ export const BILLY_PLACEHOLDER_TEXT = {
     "placeholderStartHelp": "Laissez vide pour utiliser l’historique, ou le mois courant sans historique. La fréquence part de ce mois ; les jours au-delà du mois utilisent son dernier jour.",
     "placeholderBill": "Facture provisoire — confirmer le montant",
     "unpaidThisMonth": "Impayées ce mois-ci",
-    "allUpcoming": "Toutes les dépenses à venir"
+    "allUpcoming": "Toutes les dépenses à venir",
+    "close": "Fermer",
+    "bill": "Facture"
   },
   "de": {
     "autoPlaceholder": "Für jeden Zeitraum eine offene Rechnung erstellen",
@@ -72,7 +80,9 @@ export const BILLY_PLACEHOLDER_TEXT = {
     "placeholderStartHelp": "Leer lassen, um den Verlauf zu verwenden, ohne Verlauf den aktuellen Monat. Das Intervall beginnt in diesem Monat; Tage nach Monatsende werden auf den letzten Tag gesetzt.",
     "placeholderBill": "Vorläufige Rechnung — Betrag bestätigen",
     "unpaidThisMonth": "Diesen Monat offen",
-    "allUpcoming": "Alle anstehenden Ausgaben"
+    "allUpcoming": "Alle anstehenden Ausgaben",
+    "close": "Schließen",
+    "bill": "Rechnung"
   },
   "pt": {
     "autoPlaceholder": "Criar uma conta por pagar em cada período",
@@ -87,7 +97,9 @@ export const BILLY_PLACEHOLDER_TEXT = {
     "placeholderStartHelp": "Deixe vazio para usar o histórico, ou o mês atual se não existir. A frequência parte deste mês; os dias além do fim do mês usam o último dia.",
     "placeholderBill": "Conta provisória — confirme o valor",
     "unpaidThisMonth": "Por pagar este mês",
-    "allUpcoming": "Todas as próximas despesas"
+    "allUpcoming": "Todas as próximas despesas",
+    "close": "Fechar",
+    "bill": "Fatura"
   }
 }
 
@@ -1508,6 +1520,51 @@ export const BILLY_PANEL_EXTRA_TEXT = {
   },
 }
 
+Object.assign(BILLY_PANEL_EXTRA_TEXT.de, {
+  documentUrl: 'URL des PDF-Dokuments (optional)',
+  cashAccount: 'Konto für diese Zahlung',
+  archiveAuto: 'Rechnungs-PDFs automatisch archivieren',
+  archiveHelp: 'Lädt nur vom freigegebenen Quell-Host herunter. Lokale Medien oder eine in Home Assistant eingebundene Netzwerkfreigabe.',
+  archiveFolder: 'Ordner in den Medien von Home Assistant',
+  archiveSourceHost: 'Freigegebener Download-Host (Hostname:Port)',
+  reimbursementArchive: 'Erstattungsverlauf',
+  incomeLine: 'Einnahmenlinie anzeigen',
+  incomeMonth: 'In diesem Monat erhaltene Einnahmen',
+  incomeExpected: 'In diesem Monat noch erwartete Einnahmen',
+  reimbursementDetails: 'Details ansehen',
+  reimbursementDetailsTitle: 'Erstattungsdetails',
+  reimbursementDetailsHelp: 'Wählen Sie, welche Posten jetzt erstattet werden. Nicht ausgewählte Posten bleiben für eine spätere Zahlung offen.',
+  reimbursementSelected: 'Ausgewählt',
+  reimbursementPaySelected: 'Auswahl mit {method} bezahlen',
+  reimbursementConfirmSelected: 'Auswahl bestätigen',
+  reimbursementNothingSelected: 'Wählen Sie mindestens einen Posten aus.',
+  reimbursementBill: 'Rechnung',
+  reimbursementRecurring: 'Wiederkehrende Ausgabe',
+  reimbursementArchiveTitle: 'Erstattungsverlauf',
+  reimbursementArchiveHelp: 'Prüfen Sie abgeschlossene und offene Erstattungen, wann sie erfasst wurden und welche Posten in jeder Überweisung enthalten sind.',
+  reimbursementArchiveAll: 'Alle Erstattungen',
+  reimbursementArchiveCompleted: 'Abgeschlossen',
+  reimbursementArchivePending: 'Offen',
+  reimbursementArchiveAllPayers: 'Alle Zahler',
+  reimbursementArchiveAllYears: 'Alle Jahre',
+  reimbursementArchiveCompletedCount: 'Abgeschlossene Erstattungen',
+  reimbursementArchiveCompletedTotal: 'Erstattet gesamt',
+  reimbursementArchivePendingTotal: 'Noch offen',
+  reimbursementArchiveNotDone: 'Noch nicht abgeschlossen',
+  reimbursementArchiveWhen: 'Wann',
+  reimbursementArchiveStatus: 'Status',
+  reimbursementArchiveItems: 'Posten',
+  reimbursementArchiveLegacyAmount: 'Diese ältere Erstattung stammt aus der Zeit vor den postenweisen Beträgen; die Posten sind bekannt, ihr einzeln erstatteter Betrag wurde jedoch nicht gespeichert.',
+  reimbursementArchiveDetailsUnavailable: 'Die ursprünglichen Postendetails sind nicht mehr verfügbar.',
+  reimbursementArchiveEmpty: 'Keine Erstattungen entsprechen den gewählten Filtern.',
+  reimbursementArchiveOpen: 'Details öffnen',
+  addImportManually: 'Manuell hinzufügen',
+  excludeFromEstimates: 'Von Schätzungen ausnehmen',
+  excludeFromEstimatesHelp: 'Diesen Posten im Verlauf und in der Erfassung behalten, aber nicht für die Berechnung künftiger Rechnungsprognosen verwenden.',
+  consumptionHelp: 'Optionale Verbrauchsdaten für Analysen und Kosten-/Verbrauchstrends. Sie beeinflussen nicht, wie eine Rechnung zwischen Nutzern aufgeteilt wird.',
+  recurringPlanPreviewHint: 'Geben Sie die Gesamtsumme und die Anzahl der Raten ein, um die Schlusszahlung zu berechnen.',
+})
+
 export const BILLY_PARSER_EXTRA_TEXT = {
   es: {
     title: 'Gestión de parsers',
@@ -1983,6 +2040,18 @@ export const BILLY_PARSER_EXTRA_TEXT = {
 // to the English message the backend sends alongside the code. Parameterized
 // backend errors (unknown CSV values, currency mismatch, …) are intentionally
 // left out and shown with their English detail text.
+Object.assign(BILLY_PARSER_EXTRA_TEXT.de, {
+  autopay: 'Importierte Rechnungen als bezahlt markieren',
+  autopayJoint: 'Erstattungen vom gemeinsamen Konto ebenfalls abschließen',
+  autopayScheduled: 'Automatisch am Fälligkeitsdatum bezahlen',
+  autopayScheduledHelp: 'Erfordert ein Fälligkeitsdatum. Bis dahin gilt die Rechnung als geplant, nicht als überfällig.',
+  autopayPaymentDate: 'Zahlungsdatum',
+  dueDate: 'Fälligkeitsdatum',
+  issueDate: 'Rechnungsdatum',
+  importDate: 'Importdatum',
+  catalogUnavailable: 'Für {country} ist noch kein offizieller Parser-Katalog verfügbar. Eigene Parser bleiben verfügbar; wählen Sie „Alle Länder“, um andere Kataloge anzusehen.',
+})
+
 export const BILLY_ERROR_TEXT = {
   en: {
     not_configured: 'Billy is not configured yet.',

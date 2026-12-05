@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.20.7 (custom fork)
+
+- Overview: bills and recurring charges that pay themselves on the due date carry the hint *Automatic payment* in *Unpaid this month* (after the due date and the provider). `current_month_unpaid_bills` and `current_month_recurring` expose a new `autopay` flag for this.
+- German is now complete: the whole *Income* tab (including search field and paging), the *Reimbursement history* tab (now *Erstattungsverlauf*), the dashboard income lines, the PDF/archive settings and the parser autopay texts. A test fails if a text key is missing in German or used without a definition.
+- Fixed raw keys (`close`, `bill`) that could show up instead of text, and the untranslated placeholder in the account form.
+- Version bump so browsers reload the changed frontend files.
+
 ## 0.20.6 (custom fork)
 
 - Bills with automatic payment stay in *Unpaid this month* (and in its total) until their due date; on that day they are marked as paid and drop out. The sensor attributes `current_month_unpaid_bills` / `current_month_unpaid_total` and the Upcoming widget filter follow the same rule.

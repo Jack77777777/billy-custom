@@ -1182,6 +1182,7 @@ class BillTrackerManager(IncomeMixin, AccountMixin):
              "amount": x["amount"], "due_date": x.get("due_date"),
              "is_placeholder": bool(x.get("is_placeholder", False)),
              "provider": str(x.get("provider") or ""),
+             "autopay": bool(x.get("scheduled_autopay_date")),
              "year": int(x["paid_year"]), "month": int(x["paid_month"])}
             for x in self.expenses if not x.get("paid", False)
             and ((int(x["paid_year"]), int(x["paid_month"])) == (today.year, today.month)
@@ -2451,6 +2452,7 @@ class BillTrackerManager(IncomeMixin, AccountMixin):
                         "color": self._normalize_color(recurring.get("color"), 0),
                         "amount": self._recurring_due_amount(recurring, due),
                         "due_date": due.isoformat(),
+                        "autopay": bool(recurring.get("autopay")),
                     }
                 )
         items.sort(key=lambda x: (str(x.get("due_date", "")), str(x.get("name", "")).casefold()))

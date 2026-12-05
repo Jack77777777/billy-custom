@@ -36,6 +36,7 @@ const ACCOUNT_TEXT = {
     amount: 'Amount',
     note: 'Note (optional)',
     transferHelp: 'Moves money between any two accounts without creating income or expense.',
+    accountNameExample: 'e.g. Joint account',
     period: 'Period', periodMonth: 'This month', periodYear: 'This year',
     periodLast12: 'Last 12 months', periodAll: 'Since account opening',
     monthFiguresNote: 'Income, bills and corrections this month',
@@ -235,6 +236,7 @@ Object.assign(ACCOUNT_OWNER_TEXT.de, {
   asOf: 'Saldo zum {date}',
   needsTwo: 'Legen Sie mindestens zwei Konten an, um eine interne Umbuchung zu erfassen.',
   accountError: 'Dieses Konto konnte nicht gespeichert werden.',
+  accountNameExample: 'z. B. Gemeinschaftskonto',
   period: 'Zeitraum', periodMonth: 'Dieser Monat', periodYear: 'Dieses Jahr',
   periodLast12: 'Letzte 12 Monate', periodAll: 'Seit Kontoeröffnung',
   monthFiguresNote: 'Einnahmen, Rechnungen und Korrekturen diesen Monat',
@@ -883,7 +885,7 @@ class BillyAccounts extends HTMLElement {
       <p class="hint">${e(this._t('dateHelp'))}</p>
       <div class="fields">
         <label>${e(this._t('accountName'))}
-          <input name="name" maxlength="90" required value="${e(row?.name || '')}" placeholder="e.g. Joint account"></label>
+          <input name="name" maxlength="90" required value="${e(row?.name || '')}" placeholder="${e(this._t('accountNameExample'))}"></label>
         <label>${e(this._t('payer'))}
           <select name="payer_id" required>
             ${row ? '' : `<option value="" selected disabled>${e(this._t('choosePayer'))}</option>`}

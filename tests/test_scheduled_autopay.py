@@ -232,3 +232,11 @@ def test_open_month_checklist_carries_the_provider(manager):
     rows = {row["id"]: row for row in manager.current_month_unpaid_bills()}
     assert rows[with_provider["id"]]["provider"] == "Stadtwerke"
     assert rows[without["id"]]["provider"] == ""
+
+
+def test_open_month_checklist_flags_bills_that_pay_themselves(manager):
+    scheduled = add(manager, due_date="2026-10-20", scheduled_autopay_date="2026-10-20")
+    plain = add(manager, due_date="2026-10-21")
+    rows = {row["id"]: row for row in manager.current_month_unpaid_bills()}
+    assert rows[scheduled["id"]]["autopay"] is True
+    assert rows[plain["id"]]["autopay"] is False
