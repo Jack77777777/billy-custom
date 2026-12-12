@@ -1,13 +1,13 @@
-import './billy-parser-manager.js?v=0.20.8-r1'
-import './billy-accounts.js?v=0.20.8-r1'
-import { billyCategoryLabel } from './bill-tracker-i18n.js?v=0.20.8-r1'
+import './billy-parser-manager.js?v=0.20.9-r1'
+import './billy-accounts.js?v=0.20.9-r1'
+import { billyCategoryLabel } from './bill-tracker-i18n.js?v=0.20.9-r1'
 import {
   BILLY_ERROR_TEXT,
   BILLY_PANEL_EXTRA_TEXT,
   BILLY_PLACEHOLDER_TEXT,
-} from './billy-extra-i18n.js?v=0.20.8-r1'
+} from './billy-extra-i18n.js?v=0.20.9-r1'
 
-const BILLY_PANEL_VERSION = '0.20.8'
+const BILLY_PANEL_VERSION = '0.20.9'
 
 const TEXT = {
   en: {
@@ -1207,6 +1207,8 @@ class BillyDashboard extends HTMLElement {
     this._chartMonths = 12
     this._chartYear = 'all'
     this._chartDisabled = new Set()
+    this._chartSelected = null
+    this._chartIndex = null
     this._chartFilterOpen = false
     this._chartView = 'stacked'
     this._showIncomeLine = false
@@ -1881,8 +1883,7 @@ class BillyDashboard extends HTMLElement {
       })
       .join('')
 
-    const bars = rows
-      .map((row, index) => {
+    const drawColumn = (row, index) => {
         const total = Math.max(0, Number(row.total || 0))
         const bx = x(index) - barWidth / 2
         if (separate) {
@@ -1941,8 +1942,18 @@ class BillyDashboard extends HTMLElement {
           )
         }
         return `<g>${parts.join('')}<title>${escapeHtml(`${this._monthLabel(row, false)} · ${this._money(total)}`)}</title></g>`
+    }
+    // Each month is one tappable column; the amounts show below the chart.
+    const chartIndex = new Map()
+    const bars = rows
+      .map((row, index) => {
+        const monthKey = `${row.kind}:${row.year}-${String(row.month).padStart(2, '0')}`
+        chartIndex.set(monthKey, { row, income: incomeFor(row) })
+        const selected = this._chartSelected === monthKey
+        return `<g class="chart-col${selected ? ' selected' : ''}" data-chart-month="${escapeHtml(monthKey)}" tabindex="0" role="button" aria-pressed="${selected}" aria-label="${escapeHtml(this._monthLabel(row, false))}"><rect class="col-bg" x="${(x(index) - step / 2).toFixed(1)}" y="${top}" width="${step.toFixed(1)}" height="${plotHeight}" rx="4"></rect>${drawColumn(row, index)}</g>`
       })
       .join('')
+    this._chartIndex = chartIndex
 
     const labels = rows
       .map(
@@ -1965,7 +1976,46 @@ class BillyDashboard extends HTMLElement {
         }).join('')
       : ''
 
-    return `<div class="chart-scroll"><svg viewBox="0 0 ${width} ${height}" role="img" aria-label="${escapeHtml(this._t('spendingTrend'))}">${grid}${bars}${incomeLine}${labels}</svg></div>`
+    return `<div class="chart-scroll"><svg viewBox="0 0 ${width} ${height}" role="img" aria-label="${escapeHtml(this._t('spendingTrend'))}">${grid}${bars}${incomeLine}${labels}</svg></div><div class="chart-month-detail" id="chart-month-detail">${this._chartMonthDetail(this._chartSelected)}</div>`
+  }
+
+  _chartMonthDetail(key) {
+    const entry = key ? this._chartIndex?.get(key) : null
+    if (!entry) return `<p class="cmd-hint">${escapeHtml(this._t('chartTapHint'))}</p>`
+    const { row, income } = entry
+    const parts = []
+    for (const [name, raw] of Object.entries(row.categories || {})) {
+      const amount = Number(raw || 0)
+      if (amount <= 0) continue
+      const category = this._categoryByName(name)
+      parts.push({ label: this._categoryLabel(category) || name, amount, color: safeColor(category?.color) })
+    }
+    for (const recurring of row.recurring_items || []) {
+      const amount = Math.max(0, Number(recurring.amount || 0))
+      if (amount > 0) parts.push({ label: recurring.name || this._t('recurringExpenses'), amount, color: safeColor(recurring.color) })
+    }
+    parts.sort((a, b) => b.amount - a.amount)
+    const month = new Intl.DateTimeFormat(localeOf(this._hass), { month: 'long', year: 'numeric' })
+      .format(new Date(Number(row.year), Number(row.month) - 1, 1))
+    return `<div class="cmd" role="status">
+      <div class="cmd-head"><strong>${escapeHtml(month)}${row.kind === 'forecast' ? ` · ${escapeHtml(this._t('forecast'))}` : ''}</strong><span>${escapeHtml(this._t('chartTotal'))}: <b>${escapeHtml(this._money(row.total))}</b></span></div>
+      ${parts.length
+        ? `<ul class="cmd-list">${parts.map((part) => `<li><span><i style="background:${part.color}"></i>${escapeHtml(part.label)}</span><b>${escapeHtml(this._money(part.amount))}</b></li>`).join('')}</ul>`
+        : `<p class="cmd-hint">${escapeHtml(this._t('chartNoExpenses'))}</p>`}
+      ${this._showIncomeLine ? `<div class="cmd-income"><span><i style="background:var(--success-color,#198C83)"></i>${escapeHtml(this._t('chartIncome'))}</span><b>${escapeHtml(this._money(income))}</b></div>` : ''}
+    </div>`
+  }
+
+  _selectChartMonth(key) {
+    // Update in place: re-rendering would throw the horizontally scrolled chart back to the start.
+    this._chartSelected = this._chartSelected === key ? null : key
+    for (const column of this.shadowRoot.querySelectorAll('[data-chart-month]')) {
+      const on = column.dataset.chartMonth === this._chartSelected
+      column.classList.toggle('selected', on)
+      column.setAttribute('aria-pressed', String(on))
+    }
+    const slot = this.shadowRoot.getElementById('chart-month-detail')
+    if (slot) slot.innerHTML = this._chartMonthDetail(this._chartSelected)
   }
 
   _chartLegend() {
@@ -2007,6 +2057,41 @@ class BillyDashboard extends HTMLElement {
       .map(row => ({ ...row, source: 'recurring' }))
     return [...bills, ...recurring]
       .sort((a, b) => String(a.due_date).localeCompare(String(b.due_date)))
+  }
+
+  _paidThisMonthRows() {
+    const now = new Date()
+    const prefix = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
+    const rows = []
+    for (const row of this._data?.expenses || []) {
+      if (!row.paid || row.is_placeholder) continue
+      const date = String(row.payment_date || (row.paid_year && row.paid_month
+        ? `${row.paid_year}-${String(row.paid_month).padStart(2, '0')}-01` : ''))
+      if (!date.startsWith(prefix)) continue
+      rows.push({ source: 'bill', id: row.id, label: this._billCategoryLabel(row), amount: Number(row.amount || 0), date, provider: row.provider || '' })
+    }
+    const names = Object.fromEntries((this._data?.recurring_expenses || []).map((row) => [row.id, row.name]))
+    for (const row of this._data?.recurring_payments || []) {
+      if (row.already_recorded) continue
+      const date = String(row.payment_date || '')
+      if (!date.startsWith(prefix)) continue
+      rows.push({ source: 'recurring', id: `${row.recurring_id}:${row.due_date}`, label: names[row.recurring_id] || this._t('recurringExpenses'), amount: Number(row.amount || 0), date, provider: '' })
+    }
+    return rows.sort((a, b) => b.date.localeCompare(a.date) || a.label.localeCompare(b.label))
+  }
+
+  _paidThisMonthTotal() {
+    const total = this._paidThisMonthRows().reduce((sum, row) => sum + row.amount, 0)
+    return `<div class="month-paid-total" aria-label="${escapeHtml(this._t('paidThisMonth'))}"><strong>${escapeHtml(this._money(total))}</strong></div>`
+  }
+
+  _paidThisMonth() {
+    const rows = this._paidThisMonthRows()
+    if (!rows.length) return `<div class="empty">${escapeHtml(this._t('noPaidThisMonth'))}</div>`
+    return `<div class="compact-list">${rows.map((row) => `<div class="compact-row">
+          <div><strong>${escapeHtml(row.label)}</strong><small>${escapeHtml([row.source === 'recurring' ? this._t('recurringExpenses') : '', `${this._t('paidOn')}: ${this._date(row.date)}`, row.provider].filter(Boolean).join(' · '))}</small></div>
+          <strong>${escapeHtml(this._money(row.amount))}</strong>
+        </div>`).join('')}</div>`
   }
 
   _dueThisMonthTotal() {
@@ -2461,10 +2546,16 @@ class BillyDashboard extends HTMLElement {
             <div class="legend">${this._chartLegend()}</div>
             ${this._chart()}
           </article>
-          <article class="panel breakdown-panel">
-            <div class="panel-head"><div><h2>${escapeHtml(this._t('unpaidThisMonth'))}</h2></div>${this._dueThisMonthTotal()}</div>
-            ${this._dueThisMonth()}
-          </article>
+          <div class="side-panels">
+            <article class="panel breakdown-panel">
+              <div class="panel-head"><div><h2>${escapeHtml(this._t('unpaidThisMonth'))}</h2></div>${this._dueThisMonthTotal()}</div>
+              ${this._dueThisMonth()}
+            </article>
+            <article class="panel breakdown-panel paid-panel">
+              <div class="panel-head"><div><h2>${escapeHtml(this._t('paidThisMonth'))}</h2></div>${this._paidThisMonthTotal()}</div>
+              ${this._paidThisMonth()}
+            </article>
+          </div>
         </div>
         <div class="grid-bottom">
           <article class="panel">
@@ -2500,6 +2591,14 @@ class BillyDashboard extends HTMLElement {
         )
       })
     }
+    this.shadowRoot.querySelectorAll('[data-chart-month]').forEach((column) => {
+      column.addEventListener('click', () => this._selectChartMonth(column.dataset.chartMonth))
+      column.addEventListener('keydown', (event) => {
+        if (event.key !== 'Enter' && event.key !== ' ') return
+        event.preventDefault()
+        this._selectChartMonth(column.dataset.chartMonth)
+      })
+    })
     const accountsEl = this.shadowRoot.querySelector('billy-accounts[mode="dashboard"]')
     if (accountsEl) {
       accountsEl.hass = this._hass
@@ -2593,7 +2692,12 @@ class BillyDashboard extends HTMLElement {
 
   _styles() {
     return `
-      :host{display:block;color:var(--primary-text-color)}*{box-sizing:border-box}.dashboard{display:flex;flex-direction:column;gap:20px}.hero{display:flex;align-items:flex-end;justify-content:space-between;gap:20px;padding:4px 2px 2px}.hero h1{font-size:30px;line-height:1.1;margin:0 0 6px}.hero p{margin:0;color:var(--secondary-text-color);font-size:14px}.hero-actions{display:flex;gap:10px}.primary,.secondary,.error-card button{appearance:none;border-radius:10px;padding:10px 15px;font:inherit;font-weight:650;cursor:pointer}.primary{border:1px solid var(--primary-color);background:var(--primary-color);color:var(--text-primary-color,#fff)}.secondary,.error-card button{border:1px solid var(--divider-color);background:var(--card-background-color);color:var(--primary-text-color)}.kpis{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px}.kpi{background:var(--card-background-color);border:1px solid var(--divider-color);border-radius:14px;padding:16px;display:flex;gap:12px;align-items:center;min-width:0}.kpi ha-icon{color:var(--primary-color);--mdc-icon-size:24px}.kpi div{display:flex;flex-direction:column;gap:4px;min-width:0}.kpi span{font-size:12px;color:var(--secondary-text-color);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.kpi strong{font-size:20px;line-height:1.1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.panel{background:var(--card-background-color);border:1px solid var(--divider-color);border-radius:16px;padding:18px;min-width:0}.panel-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px}.panel-head h2{font-size:18px;margin:0}.panel-head p{font-size:12px;color:var(--secondary-text-color);margin:4px 0 0}.grid-main{display:grid;grid-template-columns:minmax(0,2.1fr) minmax(300px,.9fr);gap:16px}.month-open-total{display:flex;align-items:center;justify-content:flex-end;flex:0 0 auto;gap:12px;padding:12px;margin:0;border-radius:10px;background:color-mix(in srgb,var(--primary-color) 10%,var(--card-background-color));font-size:13px}.month-open-total strong{font-size:18px}
+      :host{display:block;color:var(--primary-text-color)}*{box-sizing:border-box}.dashboard{display:flex;flex-direction:column;gap:20px}.hero{display:flex;align-items:flex-end;justify-content:space-between;gap:20px;padding:4px 2px 2px}.hero h1{font-size:30px;line-height:1.1;margin:0 0 6px}.hero p{margin:0;color:var(--secondary-text-color);font-size:14px}.hero-actions{display:flex;gap:10px}.primary,.secondary,.error-card button{appearance:none;border-radius:10px;padding:10px 15px;font:inherit;font-weight:650;cursor:pointer}.primary{border:1px solid var(--primary-color);background:var(--primary-color);color:var(--text-primary-color,#fff)}.secondary,.error-card button{border:1px solid var(--divider-color);background:var(--card-background-color);color:var(--primary-text-color)}.kpis{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px}.kpi{background:var(--card-background-color);border:1px solid var(--divider-color);border-radius:14px;padding:16px;display:flex;gap:12px;align-items:center;min-width:0}.kpi ha-icon{color:var(--primary-color);--mdc-icon-size:24px}.kpi div{display:flex;flex-direction:column;gap:4px;min-width:0}.kpi span{font-size:12px;color:var(--secondary-text-color);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.kpi strong{font-size:20px;line-height:1.1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.panel{background:var(--card-background-color);border:1px solid var(--divider-color);border-radius:16px;padding:18px;min-width:0}.panel-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px}.panel-head h2{font-size:18px;margin:0}.panel-head p{font-size:12px;color:var(--secondary-text-color);margin:4px 0 0}.grid-main{display:grid;grid-template-columns:minmax(0,2.1fr) minmax(300px,.9fr);gap:16px}.month-open-total,.month-paid-total{display:flex;align-items:center;justify-content:flex-end;flex:0 0 auto;gap:12px;padding:12px;margin:0;border-radius:10px;background:color-mix(in srgb,var(--primary-color) 10%,var(--card-background-color));font-size:13px}.month-open-total strong,.month-paid-total strong{font-size:18px}
+.side-panels{display:flex;flex-direction:column;gap:16px;min-width:0}
+.chart-col{cursor:pointer;outline:none;-webkit-tap-highlight-color:transparent}.chart-col .col-bg{fill:transparent}.chart-col.selected .col-bg{fill:color-mix(in srgb,var(--primary-color) 12%,transparent)}.chart-col:focus-visible .col-bg{stroke:var(--primary-color);stroke-width:1.5}
+.chart-month-detail{margin-top:10px}.cmd,.cmd-hint{padding:10px 12px;border:1px solid var(--divider-color);border-radius:10px;font-size:13px}.cmd-hint{margin:0;border-style:dashed;color:var(--secondary-text-color);font-size:12px}.cmd .cmd-hint{border:0;padding:6px 0 0}
+.cmd-head{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 16px}.cmd-list{list-style:none;margin:8px 0 0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:4px 18px}
+.cmd-list li,.cmd-income{display:flex;justify-content:space-between;gap:10px;align-items:baseline}.cmd-list li span,.cmd-income span{display:inline-flex;align-items:center;gap:6px;min-width:0}.cmd i{display:inline-block;width:10px;height:10px;border-radius:3px;flex:0 0 auto}.cmd-income{margin-top:8px;padding-top:8px;border-top:1px solid var(--divider-color)}
 .autopay-box{display:flex;flex-direction:column;gap:8px;padding:10px 12px;border:1px solid var(--divider-color);border-radius:10px}.autopay-box small{display:block;margin-top:2px;color:var(--secondary-text-color);font-weight:400}.account-overview-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:18px}.account-recent-movements{padding-top:14px;border-top:1px solid var(--divider-color)}.account-recent-movements h3{font-size:14px;margin:0 0 8px}.account-movement{display:grid;grid-template-columns:20px minmax(0,1fr) auto;gap:8px;align-items:center;padding:8px 0;border-top:1px solid var(--divider-color)}.account-movement>ha-icon{color:var(--secondary-text-color);--mdc-icon-size:18px}.account-movement>div{display:flex;flex-direction:column;gap:2px;min-width:0}.account-movement>div strong{font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.account-movement small{font-size:10px;color:var(--secondary-text-color)}.account-movement>b{font-size:12px;white-space:nowrap}.account-movement .positive{color:var(--success-color,#2e7d32)}.account-movement .negative{color:var(--primary-text-color)}.grid-bottom{display:grid;grid-template-columns:minmax(260px,.8fr) minmax(380px,1.5fr) minmax(260px,.7fr);gap:16px}.chart-filter-combobox{position:relative;width:min(360px,100%);margin-bottom:11px}.chart-filter-combobox summary{list-style:none;display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:10px;min-height:48px;padding:8px 11px;border:1px solid var(--divider-color);border-radius:11px;background:var(--secondary-background-color);cursor:pointer;user-select:none}.chart-filter-combobox summary::-webkit-details-marker{display:none}.chart-filter-combobox[open] summary{border-color:color-mix(in srgb,var(--primary-color) 45%,var(--divider-color));box-shadow:0 0 0 2px color-mix(in srgb,var(--primary-color) 10%,transparent)}.chart-filter-summary-main{display:flex;align-items:center;gap:9px;min-width:0}.chart-filter-summary-main>ha-icon{color:var(--primary-color);--mdc-icon-size:20px}.chart-filter-summary-main>span{display:flex;flex-direction:column;gap:1px;min-width:0}.chart-filter-summary-main small{font-size:10px;color:var(--secondary-text-color)}.chart-filter-summary-main strong{font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.chart-filter-count{font-size:11px;font-weight:700;padding:3px 7px;border-radius:999px;background:var(--card-background-color);color:var(--secondary-text-color)}.chart-filter-chevron{--mdc-icon-size:20px;color:var(--secondary-text-color);transition:transform .15s ease}.chart-filter-combobox[open] .chart-filter-chevron{transform:rotate(180deg)}.chart-filter-dropdown{position:absolute;z-index:20;top:calc(100% + 6px);left:0;width:min(440px,calc(100vw - 48px));max-height:360px;overflow:auto;padding:11px;border:1px solid var(--divider-color);border-radius:12px;background:var(--card-background-color);box-shadow:0 12px 30px rgba(0,0,0,.18)}.chart-filter-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-bottom:9px;margin-bottom:9px;border-bottom:1px solid var(--divider-color);font-size:11px}.chart-filter-head>strong{font-size:12px}.chart-filter-head>div{display:flex;gap:9px}.text-button{appearance:none;border:0;background:transparent;color:var(--primary-color);padding:2px 0;font:inherit;font-size:11px;font-weight:650;cursor:pointer}.chart-filter-groups{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.chart-filter-groups fieldset{border:0;padding:0;margin:0;min-width:0}.chart-filter-groups legend{font-size:10px;font-weight:700;color:var(--secondary-text-color);margin-bottom:6px}.chart-option-list{display:flex;flex-direction:column;gap:3px}.chart-option{position:relative;display:grid!important;grid-template-columns:20px 10px minmax(0,1fr);align-items:center;gap:8px!important;min-height:34px;padding:5px 7px;border-radius:8px;color:var(--primary-text-color)!important;font-size:12px!important;cursor:pointer;user-select:none}.chart-option:hover{background:var(--secondary-background-color)}.chart-option input{position:absolute;opacity:0;width:1px;height:1px;pointer-events:none}.chart-option:has(input:focus-visible){outline:2px solid var(--primary-color);outline-offset:1px}.chart-option-box{display:grid;place-items:center;width:18px;height:18px;border:1px solid var(--divider-color);border-radius:5px;background:var(--card-background-color);color:transparent;font-size:11px;font-weight:800}.chart-option.active .chart-option-box{border-color:var(--option-color);background:var(--option-color);color:#fff}.chart-option i{width:9px;height:9px;border-radius:50%;background:var(--option-color)}.chart-controls{display:grid;grid-template-columns:repeat(3,minmax(120px,1fr));gap:9px;margin-bottom:12px}.chart-controls label{display:flex;flex-direction:column;gap:5px;font-size:11px;color:var(--secondary-text-color)}.chart-controls select{height:38px;border:1px solid var(--divider-color);border-radius:9px;padding:0 9px;background:var(--secondary-background-color);color:var(--primary-text-color);font:inherit}.chart-controls select:disabled{opacity:.5}.chart-scroll{overflow:auto hidden}.chart-scroll svg{display:block;width:100%;min-width:720px;height:auto}.grid{stroke:var(--divider-color);stroke-width:1}.axis,.month{fill:var(--secondary-text-color);font-size:11px}.forecast-label{font-style:italic}.forecast-segment,.forecast-separated{opacity:.4;stroke:currentColor;stroke-width:1;stroke-dasharray:4 3}.recurring-segment{stroke:var(--card-background-color);stroke-width:.6}.separate-bar{stroke:var(--card-background-color);stroke-width:.6}.legend{display:flex;gap:10px;color:var(--secondary-text-color);font-size:11px;flex-wrap:wrap;margin-bottom:8px}.legend span{display:flex;align-items:center;gap:5px}.legend i{width:10px;height:10px;border-radius:3px;display:inline-block}.forecast-dot{background:color-mix(in srgb,var(--primary-color) 25%,transparent);border:1px dashed var(--primary-color)}.breakdown-list{display:flex;flex-direction:column;gap:14px}.breakdown-row{display:flex;flex-direction:column;gap:7px}.breakdown-head{display:flex;justify-content:space-between;gap:12px;font-size:13px}.breakdown-head>span{display:flex;align-items:center;gap:8px;min-width:0}.breakdown-head>span>span{display:flex;flex-direction:column;gap:1px;min-width:0}.breakdown-head small{font-size:10px;color:var(--secondary-text-color);font-weight:400}.breakdown-head i{width:10px;height:10px;border-radius:50%;flex:none}.breakdown-head strong{font-size:13px}.meter{height:7px;border-radius:99px;background:var(--secondary-background-color);overflow:hidden}.meter span{display:block;height:100%;border-radius:99px}.compact-list,.recent-list{display:flex;flex-direction:column}.compact-row,.recent-row{border-top:1px solid var(--divider-color);padding:12px 0}.compact-row:first-child,.recent-row:first-child{border-top:0;padding-top:2px}.compact-row{display:flex;justify-content:space-between;align-items:center;gap:16px}.compact-row div{display:flex;flex-direction:column;gap:3px}.compact-row small,.recent-row small{color:var(--secondary-text-color)}.recent-row{display:grid;grid-template-columns:10px minmax(0,1fr) auto;align-items:center;gap:12px}.recent-row>i{width:10px;height:36px;border-radius:99px}.recent-main,.recent-value{display:flex;flex-direction:column;gap:3px}.recent-value{align-items:flex-end}.pill{font-size:10px;padding:2px 7px;border-radius:999px;background:var(--secondary-background-color);color:var(--secondary-text-color)}.pill.ok{color:var(--success-color,#2e7d32);background:color-mix(in srgb,var(--success-color,#2e7d32) 12%,transparent)}.pill.warn{color:var(--warning-color,#f9a825);background:color-mix(in srgb,var(--warning-color,#f9a825) 12%,transparent)}.parser-health{display:flex;flex-direction:column}.parser-stat{display:flex;justify-content:space-between;align-items:center;padding:9px 0;border-bottom:1px solid var(--divider-color);font-size:13px}.parser-stat strong{font-size:18px}.attention{color:var(--warning-color,#f9a825)!important}.parser-message{font-size:12px;color:var(--secondary-text-color);padding:14px 0}.full{width:100%;margin-top:auto}.recurring-overview-panel{display:flex;flex-direction:column;gap:10px}.recurring-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}.recurring-stats>div{padding:12px;border-radius:12px;background:var(--secondary-background-color);display:flex;flex-direction:column;gap:4px}.recurring-stats span{font-size:11px;color:var(--secondary-text-color)}.recurring-stats strong{font-size:17px}.recurring-overview-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:8px}.recurring-overview-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:11px 12px;border:1px solid var(--divider-color);border-radius:11px}.recurring-overview-row>div{display:flex;flex-direction:column;gap:3px;min-width:0}.recurring-overview-row small{color:var(--secondary-text-color);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.reimbursements-panel{display:flex;flex-direction:column;gap:4px}.reimbursement-list{display:flex;flex-direction:column}.reimbursement-row{display:grid;grid-template-columns:minmax(220px,1fr) auto auto;gap:16px;align-items:center;padding:13px 0;border-top:1px solid var(--divider-color)}.reimbursement-row:first-child{border-top:0}.reimbursement-main{display:flex;flex-direction:column;gap:3px}.reimbursement-main small,.history-row small{color:var(--secondary-text-color)}.reimbursement-actions{display:flex;gap:8px;align-items:center}.small{padding:7px 10px;font-size:12px}.paypal{display:inline-flex;align-items:center;justify-content:center;border-radius:10px;padding:8px 11px;background:#0070ba;color:white;text-decoration:none;font-size:12px;font-weight:700;white-space:nowrap}.reimbursement-empty{padding:16px;border-radius:12px;background:color-mix(in srgb,var(--success-color,#2e7d32) 10%,transparent);color:var(--success-color,#2e7d32)}.reimbursement-history{margin-top:14px;padding-top:14px;border-top:1px solid var(--divider-color)}.reimbursement-history h3{font-size:13px;margin:0 0 8px;color:var(--secondary-text-color)}.history-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:12px;align-items:center;padding:8px 0}.history-row>div{display:flex;flex-direction:column;gap:2px}.empty{padding:28px 8px;text-align:center;color:var(--secondary-text-color);font-size:13px}.loading,.error-card{background:var(--card-background-color);border:1px solid var(--divider-color);border-radius:14px;padding:24px}.loading{text-align:center;color:var(--secondary-text-color)}.error-card p{color:var(--secondary-text-color)}
       .modal[hidden]{display:none}.modal{position:fixed;inset:0;z-index:10000;display:grid;place-items:center;padding:20px}.modal-backdrop{position:absolute;inset:0;background:rgba(0,0,0,.55)}.modal-card{position:relative;z-index:1;width:min(760px,100%);max-height:min(90vh,900px);overflow:auto;background:var(--card-background-color);border-radius:16px;box-shadow:0 18px 60px rgba(0,0,0,.35);padding:20px}.modal-head{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;margin-bottom:14px}.modal-head h3{font-size:20px;margin:0}.hint,.reimbursement-detail-help{font-size:12px;color:var(--secondary-text-color)}.reimbursement-detail-help{margin:0 0 14px;line-height:1.45}.icon-close{appearance:none;border:0;background:transparent;color:var(--secondary-text-color);font-size:28px;cursor:pointer}.reimbursement-detail-list{display:flex;flex-direction:column;border-top:1px solid var(--divider-color)}.reimbursement-detail-row{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;align-items:center;padding:12px 0;border-bottom:1px solid var(--divider-color);cursor:pointer}.reimbursement-detail-row input{width:18px;height:18px;accent-color:var(--primary-color)}.reimbursement-detail-row>div{display:flex;flex-direction:column;gap:3px;min-width:0}.reimbursement-detail-row small{color:var(--secondary-text-color)}.reimbursement-detail-total{display:flex;justify-content:space-between;align-items:center;padding:15px 0;font-size:14px}.reimbursement-detail-total strong{font-size:19px}.modal-actions{display:flex;justify-content:flex-end;gap:9px;flex-wrap:wrap;padding-top:4px}.modal-actions [disabled],.paypal[aria-disabled="true"]{opacity:.5;pointer-events:none}
       .house-switch{display:flex;flex-direction:column;gap:4px;font-size:11px;color:var(--secondary-text-color);min-width:150px}
@@ -6271,7 +6375,7 @@ class BillyPanel extends HTMLElement {
       return
     }
     if (!this._incomePromise) {
-      this._incomePromise = import('./billy-income.js?v=0.20.8-r1').catch((error) => {
+      this._incomePromise = import('./billy-income.js?v=0.20.9-r1').catch((error) => {
         this._incomePromise = null
         for (const id of ['income-panel', 'recurring-income-panel']) {
           const section = this.shadowRoot?.getElementById(id)
@@ -6291,7 +6395,7 @@ class BillyPanel extends HTMLElement {
     }
     if (!this._reimbursementHistoryPromise) {
       this._reimbursementHistoryPromise = import(
-        './billy-reimbursement-history.js?v=0.20.8-r1'
+        './billy-reimbursement-history.js?v=0.20.9-r1'
       ).catch((error) => {
         this._reimbursementHistoryPromise = null
         const section = this.shadowRoot?.querySelector(

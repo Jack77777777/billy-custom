@@ -14,7 +14,14 @@ export const BILLY_PLACEHOLDER_TEXT = {
     "unpaidThisMonth": "Unpaid this month",
     "allUpcoming": "All upcoming expenses",
     "close": "Close",
-    "bill": "Bill"
+    "bill": "Bill",
+    "paidThisMonth": "Paid this month",
+    "noPaidThisMonth": "Nothing paid this month yet.",
+    "paidOn": "Paid",
+    "chartTapHint": "Tap a month to see the amounts.",
+    "chartTotal": "Total",
+    "chartIncome": "Income",
+    "chartNoExpenses": "No expenses in this month."
   },
   "it": {
     "autoPlaceholder": "Crea una bolletta da pagare a ogni periodo",
@@ -31,7 +38,14 @@ export const BILLY_PLACEHOLDER_TEXT = {
     "unpaidThisMonth": "Da pagare questo mese",
     "allUpcoming": "Tutte le prossime spese",
     "close": "Chiudi",
-    "bill": "Bolletta"
+    "bill": "Bolletta",
+    "paidThisMonth": "Pagate questo mese",
+    "noPaidThisMonth": "Ancora nulla pagato questo mese.",
+    "paidOn": "Pagata",
+    "chartTapHint": "Tocca un mese per vedere gli importi.",
+    "chartTotal": "Totale",
+    "chartIncome": "Entrate",
+    "chartNoExpenses": "Nessuna spesa in questo mese."
   },
   "es": {
     "autoPlaceholder": "Crear una factura pendiente cada periodo",
@@ -48,7 +62,14 @@ export const BILLY_PLACEHOLDER_TEXT = {
     "unpaidThisMonth": "Pendientes este mes",
     "allUpcoming": "Todos los próximos gastos",
     "close": "Cerrar",
-    "bill": "Factura"
+    "bill": "Factura",
+    "paidThisMonth": "Pagado este mes",
+    "noPaidThisMonth": "Aún no se ha pagado nada este mes.",
+    "paidOn": "Pagado",
+    "chartTapHint": "Toque un mes para ver los importes.",
+    "chartTotal": "Total",
+    "chartIncome": "Ingresos",
+    "chartNoExpenses": "Sin gastos en este mes."
   },
   "fr": {
     "autoPlaceholder": "Créer une facture impayée à chaque période",
@@ -65,7 +86,14 @@ export const BILLY_PLACEHOLDER_TEXT = {
     "unpaidThisMonth": "Impayées ce mois-ci",
     "allUpcoming": "Toutes les dépenses à venir",
     "close": "Fermer",
-    "bill": "Facture"
+    "bill": "Facture",
+    "paidThisMonth": "Payé ce mois-ci",
+    "noPaidThisMonth": "Rien de payé ce mois-ci pour le moment.",
+    "paidOn": "Payé",
+    "chartTapHint": "Touchez un mois pour voir les montants.",
+    "chartTotal": "Total",
+    "chartIncome": "Revenus",
+    "chartNoExpenses": "Aucune dépense ce mois-ci."
   },
   "de": {
     "autoPlaceholder": "Für jeden Zeitraum eine offene Rechnung erstellen",
@@ -82,7 +110,14 @@ export const BILLY_PLACEHOLDER_TEXT = {
     "unpaidThisMonth": "Diesen Monat offen",
     "allUpcoming": "Alle anstehenden Ausgaben",
     "close": "Schließen",
-    "bill": "Rechnung"
+    "bill": "Rechnung",
+    "paidThisMonth": "Diesen Monat bezahlt",
+    "noPaidThisMonth": "Diesen Monat wurde noch nichts bezahlt.",
+    "paidOn": "Bezahlt",
+    "chartTapHint": "Tippen Sie auf einen Monat, um die Beträge zu sehen.",
+    "chartTotal": "Gesamt",
+    "chartIncome": "Einnahmen",
+    "chartNoExpenses": "Keine Ausgaben in diesem Monat."
   },
   "pt": {
     "autoPlaceholder": "Criar uma conta por pagar em cada período",
@@ -99,7 +134,14 @@ export const BILLY_PLACEHOLDER_TEXT = {
     "unpaidThisMonth": "Por pagar este mês",
     "allUpcoming": "Todas as próximas despesas",
     "close": "Fechar",
-    "bill": "Fatura"
+    "bill": "Fatura",
+    "paidThisMonth": "Pago este mês",
+    "noPaidThisMonth": "Ainda nada pago este mês.",
+    "paidOn": "Pago",
+    "chartTapHint": "Toque num mês para ver os valores.",
+    "chartTotal": "Total",
+    "chartIncome": "Receitas",
+    "chartNoExpenses": "Sem despesas neste mês."
   }
 }
 

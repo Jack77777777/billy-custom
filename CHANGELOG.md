@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.20.9 (custom fork)
+
+- Overview: new panel **Paid this month** below *Unpaid this month*, built the same way (title left, highlighted sum on the same line, list below). It lists the bills paid this month by payment date and the recurring payments recorded this month, newest first, as `Paid: 12 Dec 2026 · Provider`. Placeholder bills and recurring payments that already belong to a bill are not counted twice.
+- Overview chart: tap or click a month column (or press Enter on it) to read the amounts below the chart: month, total, every bill type and recurring expense with its colour, and the income when the income line is on. It also works on phones. The chart is updated in place, so a scrolled chart does not jump back, and the selection survives data refreshes.
+- Accounts chart: **Grouped** (stacked bars) is the default now and is listed first; *Separate* is one tap away.
+- Version bump so browsers reload the changed frontend files.
+
 ## 0.20.8 (custom fork)
 
 - Accounts chart: tap or click a bar (or press Enter on it) to read the amounts of that day or month in a panel below the chart. This works on phones, where the hover tooltip never appeared. The bar is highlighted; tapping it again closes the panel, and changing the period or account clears the selection.

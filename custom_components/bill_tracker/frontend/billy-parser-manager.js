@@ -1,9 +1,9 @@
 import {
   BILLY_ERROR_TEXT,
   BILLY_PARSER_EXTRA_TEXT,
-} from './billy-extra-i18n.js?v=0.20.8-r1'
+} from './billy-extra-i18n.js?v=0.20.9-r1'
 
-const BILLY_PARSER_MANAGER_VERSION = '0.20.8'
+const BILLY_PARSER_MANAGER_VERSION = '0.20.9'
 
 const TEXT = {
   en: {

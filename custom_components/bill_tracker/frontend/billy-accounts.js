@@ -283,7 +283,7 @@ class BillyAccounts extends HTMLElement {
     this._reloadPending = false
     this._period = 'all'
     this._chartAccount = 'all'
-    this._chartMode = 'separate'
+    this._chartMode = 'stacked'
     this._report = null
     this._reportToken = 0
     this._chartSelected = null
@@ -484,7 +484,7 @@ class BillyAccounts extends HTMLElement {
             ${rows.map(row => `<option value="${e(row.id)}" ${this._chartAccount === row.id ? 'selected' : ''}>${e(row.name)}</option>`).join('')}
           </select>
           <div class="chart-mode" role="group">
-            ${['separate', 'stacked'].map(mode => `<button type="button" data-chart-mode="${mode}" class="${this._chartMode === mode ? 'active' : ''}" aria-pressed="${this._chartMode === mode}">${e(this._t(mode === 'separate' ? 'chartSeparate' : 'chartGrouped'))}</button>`).join('')}
+            ${['stacked', 'separate'].map(mode => `<button type="button" data-chart-mode="${mode}" class="${this._chartMode === mode ? 'active' : ''}" aria-pressed="${this._chartMode === mode}">${e(this._t(mode === 'separate' ? 'chartSeparate' : 'chartGrouped'))}</button>`).join('')}
           </div>
         </div>
       </div>

@@ -333,20 +333,20 @@ test('chart: bars for bills and manual expenses, income as a line, switchable gr
   assert.equal(line.getAttribute('points').trim().split(' ').length, 3, 'one income point per bucket')
   assert.match(svg.querySelector('title').textContent, /November 1, 2026/)
   assert.match(root.querySelector('.chart-legend').textContent, /Paid bills.*Manual expenses.*Confirmed income/s)
-  const separate = [...svg.querySelectorAll('.bar')].map((bar) => Number(bar.getAttribute('x')))
-  // Separate: on day two the bills bar and the manual-expense bar sit side by side.
-  const day2Bills = svg.querySelectorAll('.bar.bills')[0]
-  const day2Manual = svg.querySelector('.bar.manual')
-  assert.ok(Number(day2Manual.getAttribute('x')) > Number(day2Bills.getAttribute('x')))
-  assert.equal(root.querySelector('[data-chart-mode="separate"]').classList.contains('active'), true)
-  root.querySelector('[data-chart-mode="stacked"]').click()
-  const stacked = root.querySelector('svg.chart')
-  const bills = stacked.querySelectorAll('.bar.bills')[0]
-  const manual = stacked.querySelector('.bar.manual')
-  assert.equal(bills.getAttribute('x'), manual.getAttribute('x'), 'grouped: one bar')
-  assert.ok(Number(manual.getAttribute('y')) < Number(bills.getAttribute('y')), 'manual expenses stack on top of bills')
+  // Grouped is the default: one stacked bar per day.
   assert.equal(root.querySelector('[data-chart-mode="stacked"]').classList.contains('active'), true)
-  assert.ok(separate.length > 0)
+  assert.equal(root.querySelector('[data-chart-mode="separate"]').classList.contains('active'), false)
+  assert.deepEqual([...root.querySelectorAll('[data-chart-mode]')].map((button) => button.dataset.chartMode), ['stacked', 'separate'])
+  const stackedBills = svg.querySelectorAll('.bar.bills')[0]
+  const stackedManual = svg.querySelector('.bar.manual')
+  assert.equal(stackedBills.getAttribute('x'), stackedManual.getAttribute('x'), 'grouped: one bar')
+  assert.ok(Number(stackedManual.getAttribute('y')) < Number(stackedBills.getAttribute('y')), 'manual expenses stack on top of bills')
+  root.querySelector('[data-chart-mode="separate"]').click()
+  const separate = root.querySelector('svg.chart')
+  const sideBills = separate.querySelectorAll('.bar.bills')[0]
+  const sideManual = separate.querySelector('.bar.manual')
+  assert.ok(Number(sideManual.getAttribute('x')) > Number(sideBills.getAttribute('x')), 'separate: side by side')
+  assert.equal(root.querySelector('[data-chart-mode="separate"]').classList.contains('active'), true)
 })
 
 test('chart: account filter is sent to the backend and an empty period shows a hint', async (t) => {
@@ -433,7 +433,7 @@ test('the "Unpaid this month" sum shares the title line and keeps its highlighte
   assert.equal(panel.shadowRoot.querySelectorAll('.month-open-total').length, 1)
   assert.equal(head.parentElement.querySelector(':scope > .month-open-total'), null, 'not repeated above the list')
   const css = panel.shadowRoot.querySelector('style').textContent
-  assert.match(css, /\.month-open-total\{[^}]*background:color-mix/, 'highlighted background is kept')
+  assert.match(css, /\.month-open-total,\.month-paid-total\{[^}]*background:color-mix/, 'highlighted background is kept')
 })
 
 test('"Unpaid this month" lists the provider after the due date, like the Bills tab', (t) => {
@@ -491,4 +491,120 @@ test('chart: keyboard can select a column, a new period clears the selection', a
   assert.match(root.querySelector('.chart-detail, .empty').textContent, /Loading|Tap a bar/i)
   await settle()
   assert.match(root.querySelector('.chart-detail').textContent, /Tap a bar/, 'no bar is selected after changing the period')
+})
+
+// ---------------------------------------------------------------- Overview chart: tap a month
+function overviewWithChart(t, language = 'de', extra = {}) {
+  const dom = new JSDOM('<!doctype html><body></body>', { runScripts: 'outside-only', url: 'https://ha.local/billy' })
+  t.after(() => dom.window.close())
+  dom.window.console.info = () => {}
+  dom.window.eval([read('billy-accounts.js'), stripImports('billy-extra-i18n.js'), stripImports('bill-tracker-i18n.js'), stripImports('billy-panel.js')].join('\n'))
+  const panel = dom.window.document.createElement('billy-dashboard')
+  panel._hass = { language, locale: { language }, config: { currency: 'EUR' }, connection: {}, callWS: async () => ({}) }
+  const now = new Date()
+  const year = now.getFullYear()
+  const month = now.getMonth() + 1
+  const pad = (n) => String(n).padStart(2, '0')
+  panel._data = {
+    currency: 'EUR', houses: [], payers: [], summary: {}, upcoming: [], debts: [], incomes: [], accounts: [], internal_transfers: [],
+    account_balances: { configured: false, accounts: [], total: null },
+    categories: [{ id: 'power', name: 'Power', color: '#e8684a' }, { id: 'water', name: 'Water', color: '#5b8ff9' }],
+    active_categories: [{ id: 'power', name: 'Power', color: '#e8684a' }, { id: 'water', name: 'Water', color: '#5b8ff9' }],
+    recurring_expenses: [{ id: 'r1', name: 'Netflix', color: '#9270ca' }],
+    monthly: [{ key: `${year}-${pad(month)}`, categories: { Power: 100, Water: 40 } }],
+    recurring_history: [{ id: 'r1', recurring_id: 'r1', name: 'Netflix', kind: 'subscription', color: '#9270ca', paid: true, payment_date: `${year}-${pad(month)}-03`, actual_amount: 20 }],
+    forecast: [],
+    expenses: [], current_month_unpaid_bills: [], current_month_recurring: [], recurring_payments: [],
+    ...extra,
+  }
+  dom.window.document.body.append(panel)
+  panel._render()
+  return { dom, panel, key: `actual:${year}-${pad(month)}` }
+}
+
+test('Overview chart: tapping a month shows its amounts below the chart without rebuilding the chart', (t) => {
+  const { dom, panel, key } = overviewWithChart(t)
+  const root = panel.shadowRoot
+  assert.match(root.querySelector('#chart-month-detail').textContent, /Tippen Sie auf einen Monat/)
+  const column = root.querySelector(`[data-chart-month="${key}"]`)
+  assert.ok(column, 'one tappable column per month')
+  const svgBefore = root.querySelector('.chart-scroll svg')
+  column.dispatchEvent(new dom.window.Event('click', { bubbles: true }))
+  const detail = root.querySelector('#chart-month-detail').textContent
+  assert.match(detail, /Gesamt: .*160[.,]00/)
+  assert.match(detail, /Power.*100[.,]00/s)
+  assert.match(detail, /Netflix.*20[.,]00/s)
+  assert.ok(column.classList.contains('selected'))
+  assert.equal(column.getAttribute('aria-pressed'), 'true')
+  assert.equal(root.querySelector('.chart-scroll svg'), svgBefore, 'a scrolled chart stays where it is')
+  column.dispatchEvent(new dom.window.Event('click', { bubbles: true }))
+  assert.match(root.querySelector('#chart-month-detail').textContent, /Tippen Sie auf einen Monat/)
+  assert.equal(column.classList.contains('selected'), false)
+})
+
+test('Overview chart: keyboard selects a month, income appears when the income line is on', (t) => {
+  const { dom, panel, key } = overviewWithChart(t, 'en')
+  panel._showIncomeLine = true
+  panel._render()
+  const root = panel.shadowRoot
+  root.querySelector(`[data-chart-month="${key}"]`).dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+  const detail = root.querySelector('#chart-month-detail').textContent
+  assert.match(detail, /Total: .*160\.00/)
+  assert.match(detail, /Income/)
+})
+
+test('Overview chart: the selected month survives a data refresh', (t) => {
+  const { dom, panel, key } = overviewWithChart(t)
+  panel.shadowRoot.querySelector(`[data-chart-month="${key}"]`).dispatchEvent(new dom.window.Event('click', { bubbles: true }))
+  panel._render()
+  assert.ok(panel.shadowRoot.querySelector(`[data-chart-month="${key}"]`).classList.contains('selected'))
+  assert.match(panel.shadowRoot.querySelector('#chart-month-detail').textContent, /160[.,]00/)
+})
+
+// ---------------------------------------------------------------- Overview: paid this month
+test('Overview: "Paid this month" lists this month\'s paid bills and recurring payments with their total', (t) => {
+  const now = new Date()
+  const pad = (n) => String(n).padStart(2, '0')
+  const thisMonth = `${now.getFullYear()}-${pad(now.getMonth() + 1)}`
+  const earlier = new Date(now.getFullYear(), now.getMonth() - 1, 15)
+  const previous = `${earlier.getFullYear()}-${pad(earlier.getMonth() + 1)}-15`
+  const bill = (id, category, amount, paidOn, extra = {}) => ({
+    id, category, category_id: 'power', amount, provider: '', paid: Boolean(paidOn), payment_date: paidOn,
+    year: Number((paidOn || thisMonth).slice(0, 4)), month: Number((paidOn || thisMonth).slice(5, 7)),
+    paid_year: Number((paidOn || thisMonth).slice(0, 4)), paid_month: Number((paidOn || thisMonth).slice(5, 7)), ...extra,
+  })
+  const { panel } = overviewWithChart(t, 'de', {
+    expenses: [
+      bill('e1', 'Internet', 49.99, `${thisMonth}-05`, { provider: 'Telekom', category_id: 'internet' }),
+      bill('e2', 'Strom', 80, `${thisMonth}-12`),
+      bill('e3', 'Alt', 999, previous),
+      bill('e4', 'Offen', 777, null),
+      bill('e5', 'Platzhalter', 555, `${thisMonth}-06`, { is_placeholder: true }),
+    ],
+    recurring_payments: [
+      { recurring_id: 'r1', due_date: `${thisMonth}-01`, payment_date: `${thisMonth}-09`, amount: 12.5 },
+      { recurring_id: 'r1', due_date: `${thisMonth}-02`, payment_date: `${thisMonth}-10`, amount: 400, already_recorded: true },
+      { recurring_id: 'r1', due_date: previous, payment_date: previous, amount: 321 },
+    ],
+  })
+  const root = panel.shadowRoot
+  assert.equal(root.querySelectorAll('.side-panels > .breakdown-panel').length, 2, 'open list and paid list share the side column')
+  const paid = root.querySelector('.paid-panel')
+  assert.match(paid.querySelector('h2').textContent, /Diesen Monat bezahlt/)
+  assert.ok(paid.querySelector('.panel-head .month-paid-total'), 'the sum shares the title line, like "Unpaid this month"')
+  assert.match(paid.querySelector('.month-paid-total').textContent, /142[.,]49/, '49.99 + 80 + 12.50')
+  const rows = [...paid.querySelectorAll('.compact-row')]
+  assert.equal(rows.length, 3, 'old, open, placeholder and already-linked payments are left out')
+  assert.match(rows[0].textContent, /Power/, 'the label comes from the bill type')
+  assert.match(rows[0].querySelector('small').textContent, /^Bezahlt: .*2\d{3}$/, 'newest first; without a provider only the date')
+  assert.match(rows[1].querySelector('small').textContent, /^Wiederkehrende Ausgaben · Bezahlt:/)
+  assert.match(rows[2].querySelector('small').textContent, /^Bezahlt: .*2\d{3} · Telekom$/)
+  assert.equal(root.querySelectorAll('.month-open-total').length, 1, 'the open list keeps its own sum')
+})
+
+test('Overview: "Paid this month" shows a hint when nothing has been paid yet', (t) => {
+  const { panel } = overviewWithChart(t, 'de')
+  const paid = panel.shadowRoot.querySelector('.paid-panel')
+  assert.match(paid.querySelector('.empty').textContent, /Diesen Monat wurde noch nichts bezahlt/)
+  assert.match(paid.querySelector('.month-paid-total').textContent, /0,00/)
 })
