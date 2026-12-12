@@ -230,3 +230,44 @@ test('the bill type list marks types that pay automatically, in English and Germ
     assert.ok(!power.textContent.includes(badge), language)
   }
 })
+
+// ---------------------------------------------------------------- bill type: leave out of estimates
+test('a new bill is left out of the estimates when its bill type is, and follows type changes', (t) => {
+  const f = fixture(t)
+  f.data.categories[0].exclude_from_estimates = true // Power
+  const { form } = openForm(f)
+  assert.equal(form.elements.category_id.value, 'power')
+  assert.equal(form.elements.exclude_from_estimates.checked, true, 'starts ticked for an excluded type')
+  form.elements.category_id.value = 'water'
+  f.change(form.elements.category_id)
+  assert.equal(form.elements.exclude_from_estimates.checked, false, 'a type that is not excluded clears it')
+  form.elements.category_id.value = 'power'
+  f.change(form.elements.category_id)
+  assert.equal(form.elements.exclude_from_estimates.checked, true)
+})
+
+test('a bill type that is not excluded leaves the box empty for new bills', (t) => {
+  const f = fixture(t)
+  const { form } = openForm(f)
+  assert.equal(form.elements.exclude_from_estimates.checked, false)
+})
+
+test('an existing bill keeps its own choice, whatever its type says', (t) => {
+  const f = fixture(t)
+  f.data.categories[0].exclude_from_estimates = true
+  const { form } = openForm(f, 'plain')
+  assert.equal(form.elements.exclude_from_estimates.checked, false, 'old bills are not changed behind your back')
+  f.data.expenses.find((row) => row.id === 'plain').exclude_from_estimates = true
+  f.data.categories[0].exclude_from_estimates = false
+  assert.equal(openForm(f, 'plain').form.elements.exclude_from_estimates.checked, true)
+})
+
+test('saving a new bill of an excluded type sends the exclusion', async (t) => {
+  const f = fixture(t)
+  f.data.categories[0].exclude_from_estimates = true
+  const { bills, form } = openForm(f)
+  form.elements.amount.value = '30'
+  await submit(bills, form)
+  const sent = f.calls.find((call) => call.type === 'bill_tracker/add')
+  assert.equal(sent.exclude_from_estimates, true)
+})

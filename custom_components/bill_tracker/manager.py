@@ -604,7 +604,7 @@ class BillTrackerManager(IncomeMixin, AccountMixin):
         payer_id: str | None = None,
         split: list[dict[str, Any]] | None = None,
         paid: bool = False,
-        exclude_from_estimates: bool = False,
+        exclude_from_estimates: bool | None = None,
         payment_date: str | None = None,
         due_date: str | None = None,        provider: str | None = None,
         contract: str | None = None,
@@ -677,7 +677,8 @@ class BillTrackerManager(IncomeMixin, AccountMixin):
             "paid": bool(paid),
             "scheduled_autopay_date": scheduled_date,
             "scheduled_autopay_joint": bool(scheduled_autopay_joint and scheduled_date),
-            "exclude_from_estimates": bool(exclude_from_estimates),
+            # Unless told otherwise, a bill follows its bill type (excluded types stay excluded).
+            "exclude_from_estimates": bool(category.get("exclude_from_estimates", False)) if exclude_from_estimates is None else bool(exclude_from_estimates),
             "payment_date": normalized_payment_date,
             "due_date": normalized_due_date,
             "provider": self._normalize_optional_text(category.get("default_provider", "") if provider is None else provider, 100),

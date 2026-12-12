@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.20.10 (custom fork)
+
+- Bills: a new bill of a bill type that is excluded from the estimates starts with *Exclude from estimates* ticked, and the box follows the bill type when you change it in the form (existing bills keep their own choice). Bills created through the API or the importers without that field follow their bill type as well.
+- Docs: new section about leaving bills out of the estimates.
+- Version bump so browsers reload the changed frontend files.
+
 ## 0.20.9 (custom fork)
 
 - Overview: new panel **Paid this month** below *Unpaid this month*, built the same way (title left, highlighted sum on the same line, list below). It lists the bills paid this month by payment date and the recurring payments recorded this month, newest first, as `Paid: 12 Dec 2026 · Provider`. Placeholder bills and recurring payments that already belong to a bill are not counted twice.

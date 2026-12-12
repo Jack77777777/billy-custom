@@ -1,13 +1,13 @@
-import './billy-parser-manager.js?v=0.20.9-r1'
-import './billy-accounts.js?v=0.20.9-r1'
-import { billyCategoryLabel } from './bill-tracker-i18n.js?v=0.20.9-r1'
+import './billy-parser-manager.js?v=0.20.10-r1'
+import './billy-accounts.js?v=0.20.10-r1'
+import { billyCategoryLabel } from './bill-tracker-i18n.js?v=0.20.10-r1'
 import {
   BILLY_ERROR_TEXT,
   BILLY_PANEL_EXTRA_TEXT,
   BILLY_PLACEHOLDER_TEXT,
-} from './billy-extra-i18n.js?v=0.20.9-r1'
+} from './billy-extra-i18n.js?v=0.20.10-r1'
 
-const BILLY_PANEL_VERSION = '0.20.9'
+const BILLY_PANEL_VERSION = '0.20.10'
 
 const TEXT = {
   en: {
@@ -3732,6 +3732,7 @@ class BillyBills extends HTMLElement {
     const autopayOn = !row?.paid && (
       typeDefaults ? Boolean(selectedCategory?.default_autopay) : Boolean(row?.scheduled_autopay_date)
     )
+    const excludeOn = typeDefaults ? Boolean(selectedCategory?.exclude_from_estimates) : Boolean(row?.exclude_from_estimates)
     const autopayJointOn = autopayOn && (
       typeDefaults ? Boolean(selectedCategory?.default_autopay_joint) : Boolean(row?.scheduled_autopay_joint)
     )
@@ -3767,7 +3768,7 @@ class BillyBills extends HTMLElement {
           <label class="check"><input name="autopay" type="checkbox" ${autopayOn ? 'checked' : ''} ${row?.paid ? 'disabled' : ''}><span><strong>${escapeHtml(this._t('billAutopay'))}</strong><small>${escapeHtml(this._t('billAutopayHelp'))}</small></span></label>
           <label class="check"><input name="autopay_joint" type="checkbox" ${autopayJointOn ? 'checked' : ''} ${autopayOn ? '' : 'disabled'}><span>${escapeHtml(this._t('autopayJoint'))}</span></label>
         </div>
-        <label class="check span2"><input name="exclude_from_estimates" type="checkbox" ${row?.exclude_from_estimates ? 'checked' : ''}><span><strong>${escapeHtml(this._t('excludeFromEstimates'))}</strong><small>${escapeHtml(this._t('excludeFromEstimatesHelp'))}</small></span></label>
+        <label class="check span2"><input name="exclude_from_estimates" type="checkbox" ${excludeOn ? 'checked' : ''}><span><strong>${escapeHtml(this._t('excludeFromEstimates'))}</strong><small>${escapeHtml(this._t('excludeFromEstimatesHelp'))}</small></span></label>
         <label class="span2"><span>${escapeHtml(this._t('note'))}</span><textarea name="note" rows="3">${escapeHtml(row?.note || '')}</textarea></label>
         ${payers.length ? `<div class="span2 split-box"><div class="split-title"><strong>${escapeHtml(this._t('split'))}</strong><small>${escapeHtml(this._t('splitHelp'))}</small></div><div class="split-grid">${payers.map((payer) => `<label><span>${escapeHtml(payer.name)}</span><input class="split-input" data-payer="${escapeHtml(payer.id)}" type="number" min="0" max="100" step="0.01" value="${escapeHtml(splitMap.get(String(payer.id)) ?? 0)}"></label>`).join('')}</div><div id="split-total" class="split-total"></div></div>` : ''}
       </div>
@@ -3864,6 +3865,9 @@ class BillyBills extends HTMLElement {
         if (joint) joint.checked = Boolean(category.default_autopay && category.default_autopay_joint)
         autopay.dispatchEvent(new Event('change'))
       }
+      // The bill type also decides whether new bills are left out of the estimates.
+      const exclude = card.querySelector('[name="exclude_from_estimates"]')
+      if (exclude) exclude.checked = Boolean(category.exclude_from_estimates)
     }
     if (payer && category.default_payer_id)
       payer.value = category.default_payer_id
@@ -6375,7 +6379,7 @@ class BillyPanel extends HTMLElement {
       return
     }
     if (!this._incomePromise) {
-      this._incomePromise = import('./billy-income.js?v=0.20.9-r1').catch((error) => {
+      this._incomePromise = import('./billy-income.js?v=0.20.10-r1').catch((error) => {
         this._incomePromise = null
         for (const id of ['income-panel', 'recurring-income-panel']) {
           const section = this.shadowRoot?.getElementById(id)
@@ -6395,7 +6399,7 @@ class BillyPanel extends HTMLElement {
     }
     if (!this._reimbursementHistoryPromise) {
       this._reimbursementHistoryPromise = import(
-        './billy-reimbursement-history.js?v=0.20.9-r1'
+        './billy-reimbursement-history.js?v=0.20.10-r1'
       ).catch((error) => {
         this._reimbursementHistoryPromise = null
         const section = this.shadowRoot?.querySelector(

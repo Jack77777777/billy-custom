@@ -240,3 +240,17 @@ def test_open_month_checklist_flags_bills_that_pay_themselves(manager):
     rows = {row["id"]: row for row in manager.current_month_unpaid_bills()}
     assert rows[scheduled["id"]]["autopay"] is True
     assert rows[plain["id"]]["autopay"] is False
+
+
+def test_new_bills_follow_the_estimate_exclusion_of_their_bill_type(manager):
+    assert add(manager)["exclude_from_estimates"] is False
+    manager.categories[0]["exclude_from_estimates"] = True
+    inherited = add(manager)
+    assert inherited["exclude_from_estimates"] is True
+    explicit_off = add(manager, exclude_from_estimates=False)
+    assert explicit_off["exclude_from_estimates"] is False
+    assert add(manager, exclude_from_estimates=True)["exclude_from_estimates"] is True
+    # Existing bills are not rewritten when the type changes or when the bill is edited.
+    manager.categories[0]["exclude_from_estimates"] = False
+    stored = next(row for row in manager.expenses if row["id"] == inherited["id"])
+    assert stored["exclude_from_estimates"] is True

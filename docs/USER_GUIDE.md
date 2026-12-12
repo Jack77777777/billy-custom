@@ -209,6 +209,12 @@ A bill can mark itself as paid on its due date. This also works after a Home Ass
 - Bills you tick as *Provider paid* are never scheduled.
 - Bills created by the email parsers keep using the automatic-payment setting of the parser.
 
+## Leave bills out of the estimates
+
+- **Whole bill type:** in **Settings → Bill types**, tick **Exclude from estimates**. Billy then makes no forecast for that type at all; its bills are still saved and counted as real spending. New bills of that type start with the *Exclude from estimates* box already ticked, so the bills are marked as well.
+- **Single bill:** tick **Exclude from estimates** in the bill form to keep one outlier (for example a one-off back payment) out of the estimate of the next amounts. The other bills of the type still count.
+- Existing bills are never changed when you switch the setting of a bill type. Placeholder bills in *Forecast* mode estimate from the bills of the type and only respect the box on the individual bills.
+
 ## Spending totals per bill type
 
 In **Bills**, the **Spending by bill type** report lets you select a bill
@@ -355,7 +361,7 @@ When a new parser version is published, its feedback starts from zero. Votes for
 
 Billy ships eight supported dashboard widgets alongside the `/billy` sidebar application. They share the Billy WebSocket backend rather than duplicating business logic.
 
-The widget pack is registered automatically via `/bill_tracker/billy-lovelace.js?v=0.20.9-r1`. No manual resource URLs are required for a storage-mode installation. Existing legacy cards remain compatible via the separately registered `/bill_tracker/bill-tracker-card.js?v=0.20.9-r1` host until Billy 1.0.0.
+The widget pack is registered automatically via `/bill_tracker/billy-lovelace.js?v=0.20.10-r1`. No manual resource URLs are required for a storage-mode installation. Existing legacy cards remain compatible via the separately registered `/bill_tracker/bill-tracker-card.js?v=0.20.10-r1` host until Billy 1.0.0.
 
 Available cards:
 
