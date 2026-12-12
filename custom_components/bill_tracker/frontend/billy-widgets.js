@@ -1,6 +1,6 @@
-import { BILLY_PLACEHOLDER_TEXT } from './billy-extra-i18n.js?v=0.20.7-r1'
+import { BILLY_PLACEHOLDER_TEXT } from './billy-extra-i18n.js?v=0.20.8-r1'
 
-const BILLY_WIDGETS_VERSION = '0.20.7'
+const BILLY_WIDGETS_VERSION = '0.20.8'
 
 const WIDGET_TEXT = {
   en: {

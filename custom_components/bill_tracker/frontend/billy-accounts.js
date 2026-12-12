@@ -44,6 +44,7 @@ const ACCOUNT_TEXT = {
     manualExpenses: 'Manual expenses',
     chartSeparate: 'Separate', chartGrouped: 'Grouped',
     chartEmpty: 'No paid bills, manual expenses or income in this period.',
+    chartTapHint: 'Tap a bar to see the amounts.',
     history: 'Account movements',
     historyHelp: 'Transfers and manual income/expense corrections, listed by date.',
     empty: 'No transfers or manual movements recorded.',
@@ -244,6 +245,7 @@ Object.assign(ACCOUNT_OWNER_TEXT.de, {
   manualExpenses: 'Manuelle Ausgaben',
   chartSeparate: 'Getrennt', chartGrouped: 'Gruppiert',
   chartEmpty: 'In diesem Zeitraum gibt es keine bezahlten Rechnungen, manuellen Ausgaben oder Einnahmen.',
+  chartTapHint: 'Tippen Sie auf einen Balken, um die Beträge zu sehen.',
 })
 Object.assign(ACCOUNT_OWNER_TEXT.pt, {
   accountExpenses: 'Despesas pagas a partir de {name}',
@@ -284,6 +286,7 @@ class BillyAccounts extends HTMLElement {
     this._chartMode = 'separate'
     this._report = null
     this._reportToken = 0
+    this._chartSelected = null
   }
   static get observedAttributes() { return ['mode'] }
   attributeChangedCallback(name, previous, next) {
@@ -449,6 +452,25 @@ class BillyAccounts extends HTMLElement {
       values.manual_expenses ? `<span>−${e(this._money(values.manual_expenses))} · ${e(this._t('manualExpense'))}</span>` : '',
     ].join('')
   }
+  _bucketLabel(key, granularity) {
+    const locale = this._hass?.locale?.language || this._hass?.language || 'en'
+    const year = Number(key.slice(0, 4))
+    const month = Number(key.slice(5, 7)) - 1
+    if (granularity === 'month') {
+      return new Date(year, month, 1).toLocaleDateString(locale, { month: 'long', year: 'numeric' })
+    }
+    return new Date(year, month, Number(key.slice(8, 10))).toLocaleDateString(locale, { day: 'numeric', month: 'long', year: 'numeric' })
+  }
+  _chartDetail(report) {
+    const row = (report.series || []).find(item => item.key === this._chartSelected)
+    if (!row) return `<p class="chart-detail hint">${e(this._t('chartTapHint'))}</p>`
+    return `<div class="chart-detail" role="status">
+      <strong>${e(this._bucketLabel(row.key, report.granularity))}</strong>
+      <span><i class="swatch bills"></i>${e(this._t('outgoing'))}: <b>${e(this._money(row.expenses))}</b></span>
+      <span><i class="swatch manual"></i>${e(this._t('manualExpenses'))}: <b>${e(this._money(row.manual_expenses))}</b></span>
+      <span><i class="swatch income"></i>${e(this._t('incoming'))}: <b>${e(this._money(row.income))}</b></span>
+    </div>`
+  }
   _chartSection(rows) {
     const report = this._report
     const ready = report && report.period === this._period &&
@@ -467,6 +489,7 @@ class BillyAccounts extends HTMLElement {
         </div>
       </div>
       ${ready ? `<small class="chart-range">${e(report.start)} – ${e(report.end)}</small>${this._chartSvg(report)}
+        ${this._chartDetail(report)}
         <div class="chart-legend">
           <span><i class="swatch bills"></i>${e(this._t('outgoing'))}</span>
           <span><i class="swatch manual"></i>${e(this._t('manualExpenses'))}</span>
@@ -512,9 +535,7 @@ class BillyAccounts extends HTMLElement {
       return new Date(year, month - 1, 1).toLocaleDateString(locale, longRange || rows.length > 6
         ? { month: 'short', year: '2-digit' } : { month: 'short' })
     }
-    const full = (row) => (monthly
-      ? new Date(Number(row.key.slice(0, 4)), Number(row.key.slice(5, 7)) - 1, 1).toLocaleDateString(locale, { month: 'long', year: 'numeric' })
-      : row.key)
+    const full = (row) => this._bucketLabel(row.key, report.granularity)
     const bar = (cls, x, value, base, w) => {
       const h = Math.max(value > 0 ? 1 : 0, (value / niceMax) * plotH)
       return value > 0 ? `<rect class="bar ${cls}" x="${(x).toFixed(1)}" y="${(base - h).toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" rx="1.5"></rect>` : ''
@@ -534,7 +555,8 @@ class BillyAccounts extends HTMLElement {
       }
       points.push(`${cx.toFixed(1)},${y(income(row)).toFixed(1)}`)
       const tip = `${full(row)}\n${this._t('outgoing')}: ${this._money(bills(row))}\n${this._t('manualExpenses')}: ${this._money(manual(row))}\n${this._t('incoming')}: ${this._money(income(row))}`
-      return `<g>${shapes}<rect x="${(cx - slot / 2).toFixed(1)}" y="${top}" width="${slot.toFixed(1)}" height="${plotH}" fill="transparent"><title>${e(tip)}</title></rect>${index % stride === 0 ? `<text class="tick" x="${cx.toFixed(1)}" y="${height - 12}" text-anchor="middle">${e(label(row))}</text>` : ''}</g>`
+      const selected = this._chartSelected === row.key
+      return `<g>${selected ? `<rect class="sel" x="${(cx - slot / 2).toFixed(1)}" y="${top}" width="${slot.toFixed(1)}" height="${plotH}" rx="3"></rect>` : ''}${shapes}<rect class="hit" data-chart-key="${e(row.key)}" tabindex="0" role="button" aria-pressed="${selected}" aria-label="${e(full(row))}" x="${(cx - slot / 2).toFixed(1)}" y="${top}" width="${slot.toFixed(1)}" height="${plotH}" fill="transparent"><title>${e(tip)}</title></rect>${index % stride === 0 ? `<text class="tick" x="${cx.toFixed(1)}" y="${height - 12}" text-anchor="middle">${e(label(row))}</text>` : ''}</g>`
     })
     const dots = rows.length <= 31 ? rows.map((row, index) => `<circle class="dot" cx="${(left + slot * (index + 0.5)).toFixed(1)}" cy="${y(income(row)).toFixed(1)}" r="3"></circle>`).join('') : ''
     const aria = `${this._t('chartTitle')}: ${report.start} – ${report.end}`
@@ -832,14 +854,29 @@ class BillyAccounts extends HTMLElement {
     this.shadowRoot.getElementById('account-period')?.addEventListener('change', event => {
       this._period = event.target.value
       this._report = null
+      this._chartSelected = null
       this._render()
       this._loadReport()
     })
     this.shadowRoot.getElementById('chart-account')?.addEventListener('change', event => {
       this._chartAccount = event.target.value
       this._report = null
+      this._chartSelected = null
       this._render()
       this._loadReport()
+    })
+    this.shadowRoot.querySelectorAll('[data-chart-key]').forEach(column => {
+      const toggle = () => {
+        const key = column.dataset.chartKey
+        this._chartSelected = this._chartSelected === key ? null : key
+        this._render()
+      }
+      column.addEventListener('click', toggle)
+      column.addEventListener('keydown', event => {
+        if (event.key !== 'Enter' && event.key !== ' ') return
+        event.preventDefault()
+        toggle()
+      })
     })
     this.shadowRoot.querySelectorAll('[data-chart-mode]').forEach(button =>
       button.addEventListener('click', () => {
@@ -1033,7 +1070,7 @@ class BillyAccounts extends HTMLElement {
       .transfer-amount{font-size:15px;white-space:nowrap}.empty{padding:35px 15px;text-align:center;color:var(--secondary-text-color)}
       .setup{background:var(--secondary-background-color);border:1px solid var(--divider-color);border-radius:13px;padding:35px 20px;text-align:center;display:flex;align-items:center;flex-direction:column;gap:13px}
       .setup ha-icon{--mdc-icon-size:44px;color:var(--primary-color)}.setup p{max-width:570px;color:var(--secondary-text-color);font-size:14px;line-height:1.65}
-      .dashboard-toolbar{justify-content:space-between;align-items:center}.period-note{margin:0;font-size:12px;color:var(--secondary-text-color)}.period-bar{display:flex;justify-content:flex-end;margin:0 0 12px}.period-bar label{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--secondary-text-color)}.account-chart{margin:18px 0 6px;padding:14px 16px;border:1px solid var(--divider-color);border-radius:14px;background:var(--card-background-color)}.chart-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px}.chart-head h3{margin:0;font-size:15px}.chart-controls{display:flex;flex-wrap:wrap;align-items:center;gap:8px}.chart-mode{display:inline-flex;border:1px solid var(--divider-color);border-radius:10px;overflow:hidden}.chart-mode button{border:0;border-radius:0;background:transparent;padding:6px 12px;font-size:12px}.chart-mode button.active{background:color-mix(in srgb,var(--primary-color) 16%,transparent);color:var(--primary-color);font-weight:600}.chart-range{display:block;margin:6px 0 2px;color:var(--secondary-text-color)}.chart{width:100%;height:auto;display:block;overflow:visible}.chart .grid{stroke:var(--divider-color);stroke-width:1}.chart .tick{fill:var(--secondary-text-color);font-size:11px}.chart .bar.bills,.swatch.bills{fill:var(--primary-color);background:var(--primary-color)}.chart .bar.manual,.swatch.manual{fill:var(--warning-color,#ffa600);background:var(--warning-color,#ffa600)}.chart .income-line{stroke:var(--success-color,#43a047);stroke-width:2.2;stroke-linejoin:round;stroke-linecap:round}.chart .dot{fill:var(--success-color,#43a047)}.chart-legend{display:flex;flex-wrap:wrap;gap:14px;margin-top:8px;font-size:12px;color:var(--secondary-text-color)}.chart-legend span{display:inline-flex;align-items:center;gap:6px}.swatch{display:inline-block;width:12px;height:12px;border-radius:3px}.swatch.income{height:3px;border-radius:2px;background:var(--success-color,#43a047)}
+      .dashboard-toolbar{justify-content:space-between;align-items:center}.period-note{margin:0;font-size:12px;color:var(--secondary-text-color)}.period-bar{display:flex;justify-content:flex-end;margin:0 0 12px}.period-bar label{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--secondary-text-color)}.account-chart{margin:18px 0 6px;padding:14px 16px;border:1px solid var(--divider-color);border-radius:14px;background:var(--card-background-color)}.chart-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px}.chart-head h3{margin:0;font-size:15px}.chart-controls{display:flex;flex-wrap:wrap;align-items:center;gap:8px}.chart-mode{display:inline-flex;border:1px solid var(--divider-color);border-radius:10px;overflow:hidden}.chart-mode button{border:0;border-radius:0;background:transparent;padding:6px 12px;font-size:12px}.chart-mode button.active{background:color-mix(in srgb,var(--primary-color) 16%,transparent);color:var(--primary-color);font-weight:600}.chart-range{display:block;margin:6px 0 2px;color:var(--secondary-text-color)}.chart{width:100%;height:auto;display:block;overflow:visible}.chart .hit{cursor:pointer;-webkit-tap-highlight-color:transparent;outline:none}.chart .hit:focus-visible{stroke:var(--primary-color);stroke-width:1.5}.chart .sel{fill:color-mix(in srgb,var(--primary-color) 14%,transparent)}.chart-detail{display:flex;flex-wrap:wrap;align-items:center;gap:6px 16px;margin-top:8px;padding:10px 12px;border:1px solid var(--divider-color);border-radius:10px;font-size:13px}.chart-detail strong{flex:0 0 100%}.chart-detail span{display:inline-flex;align-items:center;gap:6px}.chart-detail.hint{display:block;border-style:dashed;color:var(--secondary-text-color);font-size:12px;margin-bottom:0}.chart .grid{stroke:var(--divider-color);stroke-width:1}.chart .tick{fill:var(--secondary-text-color);font-size:11px}.chart .bar.bills,.swatch.bills{fill:var(--primary-color);background:var(--primary-color)}.chart .bar.manual,.swatch.manual{fill:var(--warning-color,#ffa600);background:var(--warning-color,#ffa600)}.chart .income-line{stroke:var(--success-color,#43a047);stroke-width:2.2;stroke-linejoin:round;stroke-linecap:round}.chart .dot{fill:var(--success-color,#43a047)}.chart-legend{display:flex;flex-wrap:wrap;gap:14px;margin-top:8px;font-size:12px;color:var(--secondary-text-color)}.chart-legend span{display:inline-flex;align-items:center;gap:6px}.swatch{display:inline-block;width:12px;height:12px;border-radius:3px}.swatch.income{height:3px;border-radius:2px;background:var(--success-color,#43a047)}
       .modal[hidden]{display:none}.modal{position:fixed;inset:0;z-index:10000;display:grid;place-items:center;padding:16px}
       .backdrop{position:absolute;inset:0;background:rgba(0,0,0,.55)}
       .dialog{position:relative;z-index:1;background:var(--card-background-color);border-radius:14px;width:min(650px,100%);max-height:90vh;overflow:auto;padding:24px;box-shadow:0 20px 60px rgba(0,0,0,.28)}

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.20.8 (custom fork)
+
+- Accounts chart: tap or click a bar (or press Enter on it) to read the amounts of that day or month in a panel below the chart. This works on phones, where the hover tooltip never appeared. The bar is highlighted; tapping it again closes the panel, and changing the period or account clears the selection.
+- *Reimbursement history* page: German texts. The page has its own text table that only knew English and Italian; any other language now falls back to English only when it has no translation.
+- The PDF archive maintenance dialog is available in German as well (previously English or Italian only).
+- A test fails if a language has no German text for the history page.
+- Version bump so browsers reload the changed frontend files.
+
 ## 0.20.7 (custom fork)
 
 - Overview: bills and recurring charges that pay themselves on the due date carry the hint *Automatic payment* in *Unpaid this month* (after the due date and the provider). `current_month_unpaid_bills` and `current_month_recurring` expose a new `autopay` flag for this.

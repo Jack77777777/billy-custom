@@ -67,12 +67,47 @@ const HISTORY_TEXT = {
     error: 'Errore',
     retry: 'Riprova',
   },
+  de: {
+    title: 'Erstattungsverlauf',
+    help: 'Prüfen Sie abgeschlossene und offene Erstattungen, wann sie erfasst wurden und welche Posten in jeder Überweisung enthalten sind.',
+    all: 'Alle Erstattungen',
+    completed: 'Abgeschlossen',
+    pending: 'Offen',
+    allPayers: 'Alle Zahler',
+    allYears: 'Alle Jahre',
+    house: 'Haus',
+    allHouses: 'Alle Häuser',
+    mixedHouseNote: 'Ältere Erstattungen über mehrere Häuser ohne Einzelbeträge lassen sich nicht genau aufteilen. Unbekannte Beträge sind in den angezeigten Summen nicht enthalten.',
+    undoAllHouses: 'Diese Erstattung enthält auch Posten anderer Häuser. Wechseln Sie zu „Alle Häuser“, um die gesamte Buchung rückgängig zu machen.',
+    completedCount: 'Abgeschlossene Erstattungen',
+    completedTotal: 'Erstattet gesamt',
+    pendingTotal: 'Noch offen',
+    notDone: 'Noch nicht abgeschlossen',
+    dateUnknown: 'Abschlussdatum nicht verfügbar',
+    items: 'Posten',
+    open: 'Details öffnen',
+    empty: 'Keine Erstattungen entsprechen den gewählten Filtern.',
+    details: 'Erstattungsdetails',
+    status: 'Status',
+    when: 'Wann',
+    amount: 'Betrag',
+    bill: 'Rechnung',
+    recurring: 'Wiederkehrende Ausgabe',
+    legacy: 'Diese ältere Erstattung stammt aus der Zeit vor den postenweisen Beträgen; die Posten sind bekannt, ihr einzeln erstatteter Betrag wurde jedoch nicht gespeichert.',
+    unavailable: 'Die ursprünglichen Postendetails sind nicht mehr verfügbar.',
+    undo: 'Erstattung rückgängig machen',
+    cancel: 'Schließen',
+    loading: 'Wird geladen…',
+    error: 'Fehler',
+    retry: 'Erneut versuchen',
+  },
 }
 
 function historyLanguage(hass) {
   const raw =
     hass?.language || hass?.locale?.language || navigator.language || 'en'
-  return String(raw).toLowerCase().split(/[-_]/)[0] === 'it' ? 'it' : 'en'
+  const language = String(raw).toLowerCase().split(/[-_]/)[0]
+  return HISTORY_TEXT[language] ? language : 'en'
 }
 
 function ht(hass, key) {

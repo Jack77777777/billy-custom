@@ -1,13 +1,13 @@
-import './billy-parser-manager.js?v=0.20.7-r1'
-import './billy-accounts.js?v=0.20.7-r1'
-import { billyCategoryLabel } from './bill-tracker-i18n.js?v=0.20.7-r1'
+import './billy-parser-manager.js?v=0.20.8-r1'
+import './billy-accounts.js?v=0.20.8-r1'
+import { billyCategoryLabel } from './bill-tracker-i18n.js?v=0.20.8-r1'
 import {
   BILLY_ERROR_TEXT,
   BILLY_PANEL_EXTRA_TEXT,
   BILLY_PLACEHOLDER_TEXT,
-} from './billy-extra-i18n.js?v=0.20.7-r1'
+} from './billy-extra-i18n.js?v=0.20.8-r1'
 
-const BILLY_PANEL_VERSION = '0.20.7'
+const BILLY_PANEL_VERSION = '0.20.8'
 
 const TEXT = {
   en: {
@@ -5066,17 +5066,18 @@ class BillySettings extends HTMLElement {
 
   async _maintainPdfArchive() {
     try {
-      const isItalian = languageOf(this._hass) === 'it'
+      const language = languageOf(this._hass)
+      const pick = (it, en, de) => (language === 'it' ? it : language === 'de' ? de : en)
       const plan = await this._hass.callWS({ type: 'bill_tracker/document/maintenance' })
       const lines = [
-        `${isItalian ? 'PDF da spostare' : 'PDFs to move'}: ${plan.moves.length}`,
-        `${isItalian ? 'Orfani da mettere nel cestino' : 'Orphans to move to trash'}: ${plan.orphans.length}`,
-        `${isItalian ? 'PDF mancanti (solo segnalazione)' : 'Missing PDFs (report only)'}: ${plan.missing.length}`,
-        `${isItalian ? 'Conflitti' : 'Conflicts'}: ${plan.conflicts.length}`,
+        `${pick('PDF da spostare', 'PDFs to move', 'PDFs zu verschieben')}: ${plan.moves.length}`,
+        `${pick('Orfani da mettere nel cestino', 'Orphans to move to trash', 'Verwaiste PDFs in den Papierkorb verschieben')}: ${plan.orphans.length}`,
+        `${pick('PDF mancanti (solo segnalazione)', 'Missing PDFs (report only)', 'Fehlende PDFs (nur Hinweis)')}: ${plan.missing.length}`,
+        `${pick('Conflitti', 'Conflicts', 'Konflikte')}: ${plan.conflicts.length}`,
         ...plan.moves.slice(0, 12).map(row => `${row.from} → ${row.to}`),
-        ...plan.orphans.slice(0, 12).map(row => `${isItalian ? 'Cestino' : 'Trash'}: ${row.path}`),
-        ...plan.missing.slice(0, 12).map(row => `${isItalian ? 'Mancante' : 'Missing'}: ${row.path}`),
-        ...plan.conflicts.slice(0, 12).map(row => `${isItalian ? 'Conflitto' : 'Conflict'}: ${row.path} (${row.reason})`),
+        ...plan.orphans.slice(0, 12).map(row => `${pick('Cestino', 'Trash', 'Papierkorb')}: ${row.path}`),
+        ...plan.missing.slice(0, 12).map(row => `${pick('Mancante', 'Missing', 'Fehlt')}: ${row.path}`),
+        ...plan.conflicts.slice(0, 12).map(row => `${pick('Conflitto', 'Conflict', 'Konflikt')}: ${row.path} (${row.reason})`),
       ]
       if (plan.conflicts.length) {
         window.alert(lines.join('\n'))
@@ -5086,14 +5087,18 @@ class BillySettings extends HTMLElement {
         window.alert(lines.join('\n'))
         return
       }
-      const confirmText = isItalian
-        ? 'Applicare queste modifiche? I PDF orfani saranno spostati nel cestino, non eliminati.'
-        : 'Apply these changes? Orphans are moved to trash, not deleted.'
+      const confirmText = pick(
+        'Applicare queste modifiche? I PDF orfani saranno spostati nel cestino, non eliminati.',
+        'Apply these changes? Orphans are moved to trash, not deleted.',
+        'Diese Änderungen anwenden? Verwaiste PDFs werden in den Papierkorb verschoben, nicht gelöscht.',
+      )
       if (!window.confirm(`${lines.join('\n')}\n\n${confirmText}`)) return
       const result = await this._hass.callWS({ type: 'bill_tracker/document/maintenance', revision: plan.revision })
-      this._notice = isItalian
-        ? `Archivio riordinato: ${result.moved} PDF spostati, ${result.trashed} nel cestino.`
-        : `Archive tidied: ${result.moved} moved, ${result.trashed} moved to trash.`
+      this._notice = pick(
+        `Archivio riordinato: ${result.moved} PDF spostati, ${result.trashed} nel cestino.`,
+        `Archive tidied: ${result.moved} moved, ${result.trashed} moved to trash.`,
+        `Archiv aufgeräumt: ${result.moved} PDFs verschoben, ${result.trashed} in den Papierkorb.`,
+      )
       await this._load(false)
     } catch (error) {
       this._error = errorText(this._hass, error)
@@ -6266,7 +6271,7 @@ class BillyPanel extends HTMLElement {
       return
     }
     if (!this._incomePromise) {
-      this._incomePromise = import('./billy-income.js?v=0.20.7-r1').catch((error) => {
+      this._incomePromise = import('./billy-income.js?v=0.20.8-r1').catch((error) => {
         this._incomePromise = null
         for (const id of ['income-panel', 'recurring-income-panel']) {
           const section = this.shadowRoot?.getElementById(id)
@@ -6286,7 +6291,7 @@ class BillyPanel extends HTMLElement {
     }
     if (!this._reimbursementHistoryPromise) {
       this._reimbursementHistoryPromise = import(
-        './billy-reimbursement-history.js?v=0.20.7-r1'
+        './billy-reimbursement-history.js?v=0.20.8-r1'
       ).catch((error) => {
         this._reimbursementHistoryPromise = null
         const section = this.shadowRoot?.querySelector(

@@ -25,6 +25,7 @@ function dictionaries(files, names) {
 const panel = dictionaries(['billy-extra-i18n.js', 'bill-tracker-i18n.js', 'billy-accounts.js', 'billy-panel.js'], ['TEXT'])
 const income = dictionaries(['billy-extra-i18n.js', 'bill-tracker-i18n.js', 'billy-accounts.js', 'billy-income.js'], ['TRANSLATIONS'])
 const parser = dictionaries(['billy-extra-i18n.js', 'bill-tracker-i18n.js', 'billy-parser-manager.js'], ['TEXT'])
+const history = dictionaries(['billy-reimbursement-history.js'], ['HISTORY_TEXT'])
 
 const missingGerman = (dictionary) =>
   Object.keys(dictionary.en).filter((key) => typeof dictionary.en[key] === 'string' && dictionary.de?.[key] === undefined)
@@ -33,6 +34,16 @@ test('German is complete: no English fallback in the panel, the income tab or th
   assert.deepEqual(missingGerman(panel.TEXT), [])
   assert.deepEqual(missingGerman(income.TRANSLATIONS), [])
   assert.deepEqual(missingGerman(parser.TEXT), [])
+  assert.deepEqual(missingGerman(history.HISTORY_TEXT), [])
+})
+
+test('the Reimbursement history page picks German (it used to know only English and Italian)', () => {
+  const dom = new JSDOM('<!doctype html><body></body>', { runScripts: 'outside-only', url: 'https://ha.local/' })
+  dom.window.eval(read('billy-reimbursement-history.js') + ';window.__lang = [historyLanguage({ language: "de" }), historyLanguage({ language: "de-DE" }), historyLanguage({ language: "it" }), historyLanguage({ language: "pt" }), historyLanguage({ language: "xx" })].join(","); window.__t = ht({ language: "de" }, "title") + "|" + ht({ language: "pt" }, "title")')
+  assert.equal(dom.window.__lang, 'de,de,it,en,en')
+  assert.equal(dom.window.__t, 'Erstattungsverlauf|Reimbursement history')
+  assert.equal(history.HISTORY_TEXT.de.undo, 'Erstattung rückgängig machen')
+  dom.window.close()
 })
 
 test('every text key the code asks for exists, so no raw key is ever shown', () => {
