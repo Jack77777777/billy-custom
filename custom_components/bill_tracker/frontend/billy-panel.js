@@ -1,13 +1,13 @@
-import './billy-parser-manager.js?v=0.20.10-r1'
-import './billy-accounts.js?v=0.20.10-r1'
-import { billyCategoryLabel } from './bill-tracker-i18n.js?v=0.20.10-r1'
+import './billy-parser-manager.js?v=0.20.11-r1'
+import './billy-accounts.js?v=0.20.11-r1'
+import { billyCategoryLabel } from './bill-tracker-i18n.js?v=0.20.11-r1'
 import {
   BILLY_ERROR_TEXT,
   BILLY_PANEL_EXTRA_TEXT,
   BILLY_PLACEHOLDER_TEXT,
-} from './billy-extra-i18n.js?v=0.20.10-r1'
+} from './billy-extra-i18n.js?v=0.20.11-r1'
 
-const BILLY_PANEL_VERSION = '0.20.10'
+const BILLY_PANEL_VERSION = '0.20.11'
 
 const TEXT = {
   en: {
@@ -1209,6 +1209,9 @@ class BillyDashboard extends HTMLElement {
     this._chartDisabled = new Set()
     this._chartSelected = null
     this._chartIndex = null
+    this._monthDetail = null
+    this._monthDetailToken = 0
+    this._foldOpen = { paid: false, open: false, capital: false }
     this._chartFilterOpen = false
     this._chartView = 'stacked'
     this._showIncomeLine = false
@@ -2003,7 +2006,81 @@ class BillyDashboard extends HTMLElement {
         ? `<ul class="cmd-list">${parts.map((part) => `<li><span><i style="background:${part.color}"></i>${escapeHtml(part.label)}</span><b>${escapeHtml(this._money(part.amount))}</b></li>`).join('')}</ul>`
         : `<p class="cmd-hint">${escapeHtml(this._t('chartNoExpenses'))}</p>`}
       ${this._showIncomeLine ? `<div class="cmd-income"><span><i style="background:var(--success-color,#198C83)"></i>${escapeHtml(this._t('chartIncome'))}</span><b>${escapeHtml(this._money(income))}</b></div>` : ''}
+      ${this._monthFolds(key)}
     </div>`
+  }
+
+  _monthFolds(key) {
+    const detail = this._monthDetail
+    if (!detail || detail.key !== key || !detail.data) return ''
+    const data = detail.data
+    const t = (name) => escapeHtml(this._t(name))
+    const money = (value) => escapeHtml(this._money(value))
+    const line = (label, meta, amount, sign = '') =>
+      `<li><span>${escapeHtml(label)}${meta ? `<small>${escapeHtml(meta)}</small>` : ''}</span><b>${sign}${money(amount)}</b></li>`
+    const billMeta = (row, kind) => [
+      row.is_placeholder ? this._t('placeholderBill') : '',
+      row.estimate ? this._t('forecast')
+        : row.date ? `${this._t(kind === 'paid' ? 'paidOn' : 'due')}: ${this._date(row.date)}` : '',
+      row.provider,
+      row.autopay && kind !== 'paid' ? this._t('autopayBadge') : '',
+    ].filter(Boolean).join(' · ')
+    const recurringMeta = (row, kind) => [
+      this._t('recurringExpenses'),
+      row.date ? `${this._t(kind === 'paid' ? 'paidOn' : 'due')}: ${this._date(row.date)}` : '',
+      row.autopay && kind !== 'paid' ? this._t('autopayBadge') : '',
+    ].filter(Boolean).join(' · ')
+    const rows = (group, kind, emptyKey) => {
+      const items = [
+        ...group.bills.map((row) => line(this._billCategoryLabel(row), billMeta(row, kind), row.amount)),
+        ...group.recurring.map((row) => line(row.label || this._t('recurringExpenses'), recurringMeta(row, kind), row.amount)),
+      ]
+      return items.length ? `<ul class="cmd-rows">${items.join('')}</ul>` : `<p class="cmd-hint">${t(emptyKey)}</p>`
+    }
+    const fold = (name, titleKey, total, inner) =>
+      `<details class="cmd-fold" data-fold="${name}"${this._foldOpen[name] ? ' open' : ''}><summary><span>${t(titleKey)}</span><b>${money(total)}</b></summary>${inner}</details>`
+    const capital = data.capital
+    return `<div class="cmd-folds">
+      ${fold('paid', 'monthPaidTotal', data.paid.total, rows(data.paid, 'paid', 'monthNothingPaid'))}
+      ${fold('open', 'monthOpenTotal', data.open.total,
+        (data.open.estimated ? `<p class="cmd-hint">${t('monthForecastNote')}</p>` : '') + rows(data.open, 'open', 'monthNothingOpen'))}
+      ${capital ? fold('capital', 'monthCapital', capital.available, `<ul class="cmd-rows">
+        ${capital.accounts.map((account) => line(account.name, '', account.balance)).join('')}
+        <li class="cmd-sum"><span><strong>${t('capitalBalance')}</strong></span><b>${money(capital.balance_total)}</b></li>
+        ${line(this._t('capitalIncome'), '', capital.expected_income, '+ ')}
+        ${line(this._t('capitalOpenBills'), '', capital.open_bills, '− ')}
+        ${line(this._t('capitalOpenRecurring'), '', capital.open_recurring, '− ')}
+        <li class="cmd-sum"><span><strong>${t('monthCapital')}</strong></span><b>${money(capital.available)}</b></li>
+      </ul><p class="cmd-hint">${t('capitalHelp')}</p>`) : ''}
+    </div>`
+  }
+
+  _bindFolds(root) {
+    root.querySelectorAll('details[data-fold]').forEach((element) => {
+      element.addEventListener('toggle', () => { this._foldOpen[element.dataset.fold] = element.open })
+    })
+  }
+
+  async _loadMonthDetail(key) {
+    const entry = this._chartIndex?.get(key)
+    if (!entry || typeof this._hass?.callWS !== 'function') return
+    const token = ++this._monthDetailToken
+    const dataRef = this._data
+    let data = null
+    try {
+      data = await this._hass.callWS({ type: 'bill_tracker/overview/month', year: Number(entry.row.year), month: Number(entry.row.month) })
+    } catch (_error) {
+      data = null
+    }
+    if (token !== this._monthDetailToken) return
+    // Anything that is not a month overview (for example an answer from an older backend) is ignored.
+    const valid = data && data.paid && data.open && Array.isArray(data.paid.bills) && Array.isArray(data.open.bills)
+    this._monthDetail = valid ? { key, dataRef, data } : null
+    const slot = this.shadowRoot?.getElementById('chart-month-detail')
+    if (slot && this._chartSelected === key) {
+      slot.innerHTML = this._chartMonthDetail(key)
+      this._bindFolds(slot)
+    }
   }
 
   _selectChartMonth(key) {
@@ -2015,7 +2092,13 @@ class BillyDashboard extends HTMLElement {
       column.setAttribute('aria-pressed', String(on))
     }
     const slot = this.shadowRoot.getElementById('chart-month-detail')
-    if (slot) slot.innerHTML = this._chartMonthDetail(this._chartSelected)
+    if (slot) {
+      slot.innerHTML = this._chartMonthDetail(this._chartSelected)
+      this._bindFolds(slot)
+    }
+    if (this._chartSelected && !(this._monthDetail?.key === this._chartSelected && this._monthDetail.dataRef === this._data)) {
+      this._loadMonthDetail(this._chartSelected)
+    }
   }
 
   _chartLegend() {
@@ -2599,6 +2682,12 @@ class BillyDashboard extends HTMLElement {
         this._selectChartMonth(column.dataset.chartMonth)
       })
     })
+    this._bindFolds(this.shadowRoot)
+    // A refreshed data set can change the figures of the month that is open.
+    if (this._chartSelected && this._chartIndex?.has(this._chartSelected)
+      && !(this._monthDetail?.key === this._chartSelected && this._monthDetail.dataRef === this._data)) {
+      this._loadMonthDetail(this._chartSelected)
+    }
     const accountsEl = this.shadowRoot.querySelector('billy-accounts[mode="dashboard"]')
     if (accountsEl) {
       accountsEl.hass = this._hass
@@ -2698,6 +2787,9 @@ class BillyDashboard extends HTMLElement {
 .chart-month-detail{margin-top:10px}.cmd,.cmd-hint{padding:10px 12px;border:1px solid var(--divider-color);border-radius:10px;font-size:13px}.cmd-hint{margin:0;border-style:dashed;color:var(--secondary-text-color);font-size:12px}.cmd .cmd-hint{border:0;padding:6px 0 0}
 .cmd-head{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 16px}.cmd-list{list-style:none;margin:8px 0 0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:4px 18px}
 .cmd-list li,.cmd-income{display:flex;justify-content:space-between;gap:10px;align-items:baseline}.cmd-list li span,.cmd-income span{display:inline-flex;align-items:center;gap:6px;min-width:0}.cmd i{display:inline-block;width:10px;height:10px;border-radius:3px;flex:0 0 auto}.cmd-income{margin-top:8px;padding-top:8px;border-top:1px solid var(--divider-color)}
+.cmd-folds{display:flex;flex-direction:column;gap:6px;margin-top:10px;padding-top:10px;border-top:1px solid var(--divider-color)}
+.cmd-fold{border:1px solid var(--divider-color);border-radius:10px;background:var(--secondary-background-color)}.cmd-fold summary{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:10px 12px;cursor:pointer;list-style:none;font-weight:600}.cmd-fold summary::-webkit-details-marker{display:none}.cmd-fold summary::before{content:'▸';margin-right:8px;color:var(--secondary-text-color);transition:transform .15s}.cmd-fold[open] summary::before{transform:rotate(90deg)}.cmd-fold summary span{flex:1;min-width:0}.cmd-fold summary b{font-variant-numeric:tabular-nums;white-space:nowrap}
+.cmd-rows{list-style:none;margin:0;padding:2px 12px 10px;display:flex;flex-direction:column}.cmd-rows li{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:7px 0;border-top:1px solid var(--divider-color);font-size:13px}.cmd-rows li:first-child{border-top:0}.cmd-rows li small{display:block;margin-top:1px;font-size:11px;color:var(--secondary-text-color)}.cmd-rows li b{font-variant-numeric:tabular-nums;white-space:nowrap}.cmd-rows li.cmd-sum{border-top:2px solid var(--divider-color)}.cmd-fold .cmd-hint{margin:0 12px 10px}
 .autopay-box{display:flex;flex-direction:column;gap:8px;padding:10px 12px;border:1px solid var(--divider-color);border-radius:10px}.autopay-box small{display:block;margin-top:2px;color:var(--secondary-text-color);font-weight:400}.account-overview-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:18px}.account-recent-movements{padding-top:14px;border-top:1px solid var(--divider-color)}.account-recent-movements h3{font-size:14px;margin:0 0 8px}.account-movement{display:grid;grid-template-columns:20px minmax(0,1fr) auto;gap:8px;align-items:center;padding:8px 0;border-top:1px solid var(--divider-color)}.account-movement>ha-icon{color:var(--secondary-text-color);--mdc-icon-size:18px}.account-movement>div{display:flex;flex-direction:column;gap:2px;min-width:0}.account-movement>div strong{font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.account-movement small{font-size:10px;color:var(--secondary-text-color)}.account-movement>b{font-size:12px;white-space:nowrap}.account-movement .positive{color:var(--success-color,#2e7d32)}.account-movement .negative{color:var(--primary-text-color)}.grid-bottom{display:grid;grid-template-columns:minmax(260px,.8fr) minmax(380px,1.5fr) minmax(260px,.7fr);gap:16px}.chart-filter-combobox{position:relative;width:min(360px,100%);margin-bottom:11px}.chart-filter-combobox summary{list-style:none;display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:10px;min-height:48px;padding:8px 11px;border:1px solid var(--divider-color);border-radius:11px;background:var(--secondary-background-color);cursor:pointer;user-select:none}.chart-filter-combobox summary::-webkit-details-marker{display:none}.chart-filter-combobox[open] summary{border-color:color-mix(in srgb,var(--primary-color) 45%,var(--divider-color));box-shadow:0 0 0 2px color-mix(in srgb,var(--primary-color) 10%,transparent)}.chart-filter-summary-main{display:flex;align-items:center;gap:9px;min-width:0}.chart-filter-summary-main>ha-icon{color:var(--primary-color);--mdc-icon-size:20px}.chart-filter-summary-main>span{display:flex;flex-direction:column;gap:1px;min-width:0}.chart-filter-summary-main small{font-size:10px;color:var(--secondary-text-color)}.chart-filter-summary-main strong{font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.chart-filter-count{font-size:11px;font-weight:700;padding:3px 7px;border-radius:999px;background:var(--card-background-color);color:var(--secondary-text-color)}.chart-filter-chevron{--mdc-icon-size:20px;color:var(--secondary-text-color);transition:transform .15s ease}.chart-filter-combobox[open] .chart-filter-chevron{transform:rotate(180deg)}.chart-filter-dropdown{position:absolute;z-index:20;top:calc(100% + 6px);left:0;width:min(440px,calc(100vw - 48px));max-height:360px;overflow:auto;padding:11px;border:1px solid var(--divider-color);border-radius:12px;background:var(--card-background-color);box-shadow:0 12px 30px rgba(0,0,0,.18)}.chart-filter-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-bottom:9px;margin-bottom:9px;border-bottom:1px solid var(--divider-color);font-size:11px}.chart-filter-head>strong{font-size:12px}.chart-filter-head>div{display:flex;gap:9px}.text-button{appearance:none;border:0;background:transparent;color:var(--primary-color);padding:2px 0;font:inherit;font-size:11px;font-weight:650;cursor:pointer}.chart-filter-groups{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.chart-filter-groups fieldset{border:0;padding:0;margin:0;min-width:0}.chart-filter-groups legend{font-size:10px;font-weight:700;color:var(--secondary-text-color);margin-bottom:6px}.chart-option-list{display:flex;flex-direction:column;gap:3px}.chart-option{position:relative;display:grid!important;grid-template-columns:20px 10px minmax(0,1fr);align-items:center;gap:8px!important;min-height:34px;padding:5px 7px;border-radius:8px;color:var(--primary-text-color)!important;font-size:12px!important;cursor:pointer;user-select:none}.chart-option:hover{background:var(--secondary-background-color)}.chart-option input{position:absolute;opacity:0;width:1px;height:1px;pointer-events:none}.chart-option:has(input:focus-visible){outline:2px solid var(--primary-color);outline-offset:1px}.chart-option-box{display:grid;place-items:center;width:18px;height:18px;border:1px solid var(--divider-color);border-radius:5px;background:var(--card-background-color);color:transparent;font-size:11px;font-weight:800}.chart-option.active .chart-option-box{border-color:var(--option-color);background:var(--option-color);color:#fff}.chart-option i{width:9px;height:9px;border-radius:50%;background:var(--option-color)}.chart-controls{display:grid;grid-template-columns:repeat(3,minmax(120px,1fr));gap:9px;margin-bottom:12px}.chart-controls label{display:flex;flex-direction:column;gap:5px;font-size:11px;color:var(--secondary-text-color)}.chart-controls select{height:38px;border:1px solid var(--divider-color);border-radius:9px;padding:0 9px;background:var(--secondary-background-color);color:var(--primary-text-color);font:inherit}.chart-controls select:disabled{opacity:.5}.chart-scroll{overflow:auto hidden}.chart-scroll svg{display:block;width:100%;min-width:720px;height:auto}.grid{stroke:var(--divider-color);stroke-width:1}.axis,.month{fill:var(--secondary-text-color);font-size:11px}.forecast-label{font-style:italic}.forecast-segment,.forecast-separated{opacity:.4;stroke:currentColor;stroke-width:1;stroke-dasharray:4 3}.recurring-segment{stroke:var(--card-background-color);stroke-width:.6}.separate-bar{stroke:var(--card-background-color);stroke-width:.6}.legend{display:flex;gap:10px;color:var(--secondary-text-color);font-size:11px;flex-wrap:wrap;margin-bottom:8px}.legend span{display:flex;align-items:center;gap:5px}.legend i{width:10px;height:10px;border-radius:3px;display:inline-block}.forecast-dot{background:color-mix(in srgb,var(--primary-color) 25%,transparent);border:1px dashed var(--primary-color)}.breakdown-list{display:flex;flex-direction:column;gap:14px}.breakdown-row{display:flex;flex-direction:column;gap:7px}.breakdown-head{display:flex;justify-content:space-between;gap:12px;font-size:13px}.breakdown-head>span{display:flex;align-items:center;gap:8px;min-width:0}.breakdown-head>span>span{display:flex;flex-direction:column;gap:1px;min-width:0}.breakdown-head small{font-size:10px;color:var(--secondary-text-color);font-weight:400}.breakdown-head i{width:10px;height:10px;border-radius:50%;flex:none}.breakdown-head strong{font-size:13px}.meter{height:7px;border-radius:99px;background:var(--secondary-background-color);overflow:hidden}.meter span{display:block;height:100%;border-radius:99px}.compact-list,.recent-list{display:flex;flex-direction:column}.compact-row,.recent-row{border-top:1px solid var(--divider-color);padding:12px 0}.compact-row:first-child,.recent-row:first-child{border-top:0;padding-top:2px}.compact-row{display:flex;justify-content:space-between;align-items:center;gap:16px}.compact-row div{display:flex;flex-direction:column;gap:3px}.compact-row small,.recent-row small{color:var(--secondary-text-color)}.recent-row{display:grid;grid-template-columns:10px minmax(0,1fr) auto;align-items:center;gap:12px}.recent-row>i{width:10px;height:36px;border-radius:99px}.recent-main,.recent-value{display:flex;flex-direction:column;gap:3px}.recent-value{align-items:flex-end}.pill{font-size:10px;padding:2px 7px;border-radius:999px;background:var(--secondary-background-color);color:var(--secondary-text-color)}.pill.ok{color:var(--success-color,#2e7d32);background:color-mix(in srgb,var(--success-color,#2e7d32) 12%,transparent)}.pill.warn{color:var(--warning-color,#f9a825);background:color-mix(in srgb,var(--warning-color,#f9a825) 12%,transparent)}.parser-health{display:flex;flex-direction:column}.parser-stat{display:flex;justify-content:space-between;align-items:center;padding:9px 0;border-bottom:1px solid var(--divider-color);font-size:13px}.parser-stat strong{font-size:18px}.attention{color:var(--warning-color,#f9a825)!important}.parser-message{font-size:12px;color:var(--secondary-text-color);padding:14px 0}.full{width:100%;margin-top:auto}.recurring-overview-panel{display:flex;flex-direction:column;gap:10px}.recurring-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}.recurring-stats>div{padding:12px;border-radius:12px;background:var(--secondary-background-color);display:flex;flex-direction:column;gap:4px}.recurring-stats span{font-size:11px;color:var(--secondary-text-color)}.recurring-stats strong{font-size:17px}.recurring-overview-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:8px}.recurring-overview-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:11px 12px;border:1px solid var(--divider-color);border-radius:11px}.recurring-overview-row>div{display:flex;flex-direction:column;gap:3px;min-width:0}.recurring-overview-row small{color:var(--secondary-text-color);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.reimbursements-panel{display:flex;flex-direction:column;gap:4px}.reimbursement-list{display:flex;flex-direction:column}.reimbursement-row{display:grid;grid-template-columns:minmax(220px,1fr) auto auto;gap:16px;align-items:center;padding:13px 0;border-top:1px solid var(--divider-color)}.reimbursement-row:first-child{border-top:0}.reimbursement-main{display:flex;flex-direction:column;gap:3px}.reimbursement-main small,.history-row small{color:var(--secondary-text-color)}.reimbursement-actions{display:flex;gap:8px;align-items:center}.small{padding:7px 10px;font-size:12px}.paypal{display:inline-flex;align-items:center;justify-content:center;border-radius:10px;padding:8px 11px;background:#0070ba;color:white;text-decoration:none;font-size:12px;font-weight:700;white-space:nowrap}.reimbursement-empty{padding:16px;border-radius:12px;background:color-mix(in srgb,var(--success-color,#2e7d32) 10%,transparent);color:var(--success-color,#2e7d32)}.reimbursement-history{margin-top:14px;padding-top:14px;border-top:1px solid var(--divider-color)}.reimbursement-history h3{font-size:13px;margin:0 0 8px;color:var(--secondary-text-color)}.history-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:12px;align-items:center;padding:8px 0}.history-row>div{display:flex;flex-direction:column;gap:2px}.empty{padding:28px 8px;text-align:center;color:var(--secondary-text-color);font-size:13px}.loading,.error-card{background:var(--card-background-color);border:1px solid var(--divider-color);border-radius:14px;padding:24px}.loading{text-align:center;color:var(--secondary-text-color)}.error-card p{color:var(--secondary-text-color)}
       .modal[hidden]{display:none}.modal{position:fixed;inset:0;z-index:10000;display:grid;place-items:center;padding:20px}.modal-backdrop{position:absolute;inset:0;background:rgba(0,0,0,.55)}.modal-card{position:relative;z-index:1;width:min(760px,100%);max-height:min(90vh,900px);overflow:auto;background:var(--card-background-color);border-radius:16px;box-shadow:0 18px 60px rgba(0,0,0,.35);padding:20px}.modal-head{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;margin-bottom:14px}.modal-head h3{font-size:20px;margin:0}.hint,.reimbursement-detail-help{font-size:12px;color:var(--secondary-text-color)}.reimbursement-detail-help{margin:0 0 14px;line-height:1.45}.icon-close{appearance:none;border:0;background:transparent;color:var(--secondary-text-color);font-size:28px;cursor:pointer}.reimbursement-detail-list{display:flex;flex-direction:column;border-top:1px solid var(--divider-color)}.reimbursement-detail-row{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;align-items:center;padding:12px 0;border-bottom:1px solid var(--divider-color);cursor:pointer}.reimbursement-detail-row input{width:18px;height:18px;accent-color:var(--primary-color)}.reimbursement-detail-row>div{display:flex;flex-direction:column;gap:3px;min-width:0}.reimbursement-detail-row small{color:var(--secondary-text-color)}.reimbursement-detail-total{display:flex;justify-content:space-between;align-items:center;padding:15px 0;font-size:14px}.reimbursement-detail-total strong{font-size:19px}.modal-actions{display:flex;justify-content:flex-end;gap:9px;flex-wrap:wrap;padding-top:4px}.modal-actions [disabled],.paypal[aria-disabled="true"]{opacity:.5;pointer-events:none}
       .house-switch{display:flex;flex-direction:column;gap:4px;font-size:11px;color:var(--secondary-text-color);min-width:150px}
@@ -6379,7 +6471,7 @@ class BillyPanel extends HTMLElement {
       return
     }
     if (!this._incomePromise) {
-      this._incomePromise = import('./billy-income.js?v=0.20.10-r1').catch((error) => {
+      this._incomePromise = import('./billy-income.js?v=0.20.11-r1').catch((error) => {
         this._incomePromise = null
         for (const id of ['income-panel', 'recurring-income-panel']) {
           const section = this.shadowRoot?.getElementById(id)
@@ -6399,7 +6491,7 @@ class BillyPanel extends HTMLElement {
     }
     if (!this._reimbursementHistoryPromise) {
       this._reimbursementHistoryPromise = import(
-        './billy-reimbursement-history.js?v=0.20.10-r1'
+        './billy-reimbursement-history.js?v=0.20.11-r1'
       ).catch((error) => {
         this._reimbursementHistoryPromise = null
         const section = this.shadowRoot?.querySelector(

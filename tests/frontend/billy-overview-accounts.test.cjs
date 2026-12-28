@@ -500,7 +500,8 @@ function overviewWithChart(t, language = 'de', extra = {}) {
   dom.window.console.info = () => {}
   dom.window.eval([read('billy-accounts.js'), stripImports('billy-extra-i18n.js'), stripImports('bill-tracker-i18n.js'), stripImports('billy-panel.js')].join('\n'))
   const panel = dom.window.document.createElement('billy-dashboard')
-  panel._hass = { language, locale: { language }, config: { currency: 'EUR' }, connection: {}, callWS: async () => ({}) }
+  // The dashboard loads its data on connect; hand back what the test prepared so that nothing is replaced.
+  panel._hass = { language, locale: { language }, config: { currency: 'EUR' }, connection: {}, callWS: async () => panel._data }
   const now = new Date()
   const year = now.getFullYear()
   const month = now.getMonth() + 1
@@ -607,4 +608,151 @@ test('Overview: "Paid this month" shows a hint when nothing has been paid yet', 
   const paid = panel.shadowRoot.querySelector('.paid-panel')
   assert.match(paid.querySelector('.empty').textContent, /Diesen Monat wurde noch nichts bezahlt/)
   assert.match(paid.querySelector('.month-paid-total').textContent, /0,00/)
+})
+
+// ---------------------------------------------------------------- Overview chart: month folds
+const flush = () => new Promise((resolve) => setTimeout(resolve, 0))
+
+function monthDetail(year, month, extra = {}) {
+  const pad = (n) => String(n).padStart(2, '0')
+  const day = (d) => `${year}-${pad(month)}-${pad(d)}`
+  return {
+    year, month, relation: 'current',
+    paid: {
+      total: 105,
+      bills: [{ id: 'p1', category_id: 'power', category: 'Power', provider: 'EON', amount: 80, date: day(5), is_placeholder: false, autopay: false, estimate: false }],
+      recurring: [{ id: 'gym:1', label: 'Gym', amount: 25, date: day(2) }],
+    },
+    open: {
+      total: 833, estimated: false,
+      bills: [{ id: 'o3', category_id: 'water', category: 'Water', provider: '', amount: 33, date: day(25), is_placeholder: false, autopay: true, estimate: false }],
+      recurring: [{ id: 'mort:1', label: 'Mortgage', kind: 'recurring', amount: 800, date: day(15), autopay: true }],
+    },
+    capital: { available: 2454, accounts: [{ id: 'a', name: 'Giro', balance: 1000 }, { id: 'b', name: 'Spar', balance: 500 }], balance_total: 1500, expected_income: 2000, open_bills: 213, open_recurring: 800 },
+    ...extra,
+  }
+}
+
+async function openMonth(t, { language = 'de', detail, fail = false } = {}) {
+  const f = overviewWithChart(t, language)
+  const now = new Date()
+  const calls = []
+  f.panel._hass.callWS = async (message) => {
+    if (message.type !== 'bill_tracker/overview/month') return f.panel._data
+    calls.push(JSON.parse(JSON.stringify(message)))
+    if (fail) throw new Error('boom')
+    return detail || monthDetail(now.getFullYear(), now.getMonth() + 1)
+  }
+  const column = f.panel.shadowRoot.querySelector(`[data-chart-month="${f.key}"]`)
+  column.dispatchEvent(new f.dom.window.Event('click', { bubbles: true }))
+  await flush()
+  return { ...f, calls, column, root: f.panel.shadowRoot }
+}
+
+test('Overview chart: a month shows three folds - total paid, total open, available capital', async (t) => {
+  const { root, calls } = await openMonth(t)
+  assert.equal(calls.length, 1)
+  assert.equal(calls[0].type, 'bill_tracker/overview/month')
+  const now = new Date()
+  assert.equal(calls[0].year, now.getFullYear())
+  assert.equal(calls[0].month, now.getMonth() + 1)
+  const folds = [...root.querySelectorAll('.cmd-fold')]
+  assert.deepEqual(folds.map((fold) => fold.dataset.fold), ['paid', 'open', 'capital'])
+  const titles = folds.map((fold) => fold.querySelector('summary').textContent.replace(/\s+/g, ' ').trim())
+  assert.match(titles[0], /^Gesamt bezahlt\s*105,00/)
+  assert.match(titles[1], /^Gesamt offen\s*833,00/)
+  assert.match(titles[2], /^Verfügbares Kapital\s*2\.454,00/)
+  assert.ok(folds.every((fold) => !fold.open), 'closed by default')
+})
+
+test('Overview chart: the paid fold lists this month\'s paid bills and recurring payments', async (t) => {
+  const { root } = await openMonth(t)
+  const text = root.querySelector('[data-fold="paid"]').textContent.replace(/\s+/g, ' ')
+  assert.match(text, /Power.*Bezahlt: .* · EON.*80,00/)
+  assert.match(text, /Gym.*Wiederkehrende Ausgaben · Bezahlt: .*25,00/)
+})
+
+test('Overview chart: the open fold lists open bills and recurring charges, marking automatic payments', async (t) => {
+  const { root } = await openMonth(t)
+  const text = root.querySelector('[data-fold="open"]').textContent.replace(/\s+/g, ' ')
+  assert.match(text, /(Water|Wasser).*Fällig: .* · Automatische Zahlung.*33,00/)
+  assert.match(text, /Mortgage.*Wiederkehrende Ausgaben · Fällig: .* · Automatische Zahlung.*800,00/)
+  assert.doesNotMatch(text, /Prognose: geschätzte/, 'no forecast note for the current month')
+})
+
+test('Overview chart: the capital fold shows every account, the total and how the figure is made up', async (t) => {
+  const { root } = await openMonth(t)
+  const text = root.querySelector('[data-fold="capital"]').textContent.replace(/\s+/g, ' ')
+  assert.match(text, /Giro.*1\.000,00/)
+  assert.match(text, /Spar.*500,00/)
+  assert.match(text, /Aktuelles Gesamtsaldo.*1\.500,00/)
+  assert.match(text, /\+ .*2\.000,00/)
+  assert.match(text, /− .*213,00/)
+  assert.match(text, /− .*800,00/)
+  assert.match(text, /Verfügbares Kapital.*2\.454,00/)
+  assert.match(text, /Aktuelles Gesamtsaldo \+ erwartete Einnahmen/)
+})
+
+test('Overview chart: later months say that their open figures are a forecast', async (t) => {
+  const now = new Date()
+  const detail = monthDetail(now.getFullYear(), now.getMonth() + 1, {
+    relation: 'future',
+    open: { total: 950, estimated: true, bills: [{ id: 'forecast:Power', category_id: null, category: 'Power', provider: '', amount: 100, date: null, is_placeholder: false, autopay: false, estimate: true }], recurring: [] },
+  })
+  const { root } = await openMonth(t, { detail })
+  const text = root.querySelector('[data-fold="open"]').textContent.replace(/\s+/g, ' ')
+  assert.match(text, /Prognose: geschätzte Rechnungen plus die genauen wiederkehrenden Ausgaben/)
+  assert.match(text, /Power.*Prognose.*100,00/)
+})
+
+test('Overview chart: empty months and missing accounts are handled', async (t) => {
+  const now = new Date()
+  const detail = monthDetail(now.getFullYear(), now.getMonth() + 1, {
+    paid: { total: 0, bills: [], recurring: [] },
+    open: { total: 0, estimated: false, bills: [], recurring: [] },
+    capital: null,
+  })
+  const { root } = await openMonth(t, { detail })
+  assert.deepEqual([...root.querySelectorAll('.cmd-fold')].map((fold) => fold.dataset.fold), ['paid', 'open'], 'no capital without accounts')
+  assert.match(root.querySelector('[data-fold="paid"]').textContent, /In diesem Monat wurde noch nichts bezahlt/)
+  assert.match(root.querySelector('[data-fold="open"]').textContent, /In diesem Monat ist nichts offen/)
+})
+
+test('Overview chart: a fold that is open stays open when the detail is rebuilt', async (t) => {
+  const { dom, panel, root, key, column } = await openMonth(t)
+  const capital = root.querySelector('[data-fold="capital"]')
+  capital.open = true
+  capital.dispatchEvent(new dom.window.Event('toggle'))
+  panel._data = { ...panel._data }   // data refresh
+  panel._render()
+  await flush()
+  assert.equal(panel.shadowRoot.querySelector('[data-fold="capital"]').open, true)
+  assert.equal(panel.shadowRoot.querySelector('[data-fold="paid"]').open, false)
+  assert.ok(panel.shadowRoot.querySelector(`[data-chart-month="${key}"]`).classList.contains('selected'))
+  assert.ok(column)
+})
+
+test('Overview chart: refreshed data reloads the figures of the open month, an unchanged render does not', async (t) => {
+  const { panel, calls } = await openMonth(t)
+  assert.equal(calls.length, 1)
+  panel._render()
+  await flush()
+  assert.equal(calls.length, 1, 'same data: no new request')
+  panel._data = { ...panel._data }
+  panel._render()
+  await flush()
+  assert.equal(calls.length, 2, 'new data: figures are fetched again')
+})
+
+test('Overview chart: a failing request leaves the chart detail usable without folds', async (t) => {
+  const { root } = await openMonth(t, { fail: true })
+  assert.equal(root.querySelector('.cmd-fold'), null)
+  assert.match(root.querySelector('#chart-month-detail').textContent, /Gesamt: .*160,00/)
+})
+
+test('Overview chart: closing the month clears the folds', async (t) => {
+  const { dom, root, column } = await openMonth(t)
+  column.dispatchEvent(new dom.window.Event('click', { bubbles: true }))
+  assert.equal(root.querySelector('.cmd-fold'), null)
+  assert.match(root.querySelector('#chart-month-detail').textContent, /Tippen Sie auf einen Monat/)
 })

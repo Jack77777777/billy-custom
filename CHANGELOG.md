@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.20.11 (custom fork)
+
+- Overview chart: the month detail now has three folds. **Total paid** (bills paid in that month plus recurring expenses recorded as paid), **Total open** (open bills plus open recurring expenses; for future months the forecast) and **Available capital** (current total balance + expected income − open bills − open recurring expenses, each until that month). Each fold lists its items; the capital fold shows the balance of every account, the total balance and the three adjustments. Folds stay open while you switch months, and the figures reload when the data changes.
+- Backend: new websocket command `bill_tracker/overview/month` (`year`, `month`) that returns these figures; the calculation lives in `AccountMixin.month_overview()` and is covered by tests with hand-calculated results.
+- Texts in all six languages. Version bump so browsers reload the changed frontend files.
+
 ## 0.20.10 (custom fork)
 
 - Bills: a new bill of a bill type that is excluded from the estimates starts with *Exclude from estimates* ticked, and the box follows the bill type when you change it in the form (existing bills keep their own choice). Bills created through the API or the importers without that field follow their bill type as well.

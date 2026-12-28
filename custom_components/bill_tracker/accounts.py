@@ -626,3 +626,221 @@ class AccountMixin:
                 for key, values in series.items()
             ],
         }
+
+    # ------------------------------------------------------------ month overview
+    def month_overview(self, year: int, month: int, as_of: date | None = None) -> dict:
+        """Paid, open and available-capital figures for one calendar month.
+
+        Open figures for months after the current one are forecasts (estimated
+        bills plus the exact recurring charges). For the current and past months
+        they come from the real unpaid bills and the unrecorded recurring charges.
+        """
+        year, month = int(year), int(month)
+        if not 2000 <= year <= 2200 or not 1 <= month <= 12:
+            raise ValueError("Invalid month")
+        today = as_of or date.today()
+        current = (today.year, today.month)
+        target = (year, month)
+        relation = "past" if target < current else "current" if target == current else "future"
+        prefix = f"{year:04d}-{month:02d}"
+        offset = (year - today.year) * 12 + (month - today.month)
+        recurring_names = {
+            str(row.get("id")): str(row.get("name") or "") for row in self.recurring_expenses
+        }
+        recorded = {
+            (str(row.get("recurring_id")), str(row.get("due_date")))
+            for row in getattr(self, "recurring_payments", [])
+        }
+
+        def cents(value) -> int:
+            return int(round(float(value or 0) * 100))
+
+        def category_name(item) -> str:
+            category = self.category(item.get("category_id")) or {}
+            return str(category.get("name") or item.get("category") or "")
+
+        def bill_row(item, day) -> dict:
+            return {
+                "id": str(item.get("id", "")),
+                "category_id": item.get("category_id"),
+                "category": category_name(item),
+                "provider": str(item.get("provider") or ""),
+                "amount": float(item.get("amount") or 0),
+                "date": day,
+                "is_placeholder": bool(item.get("is_placeholder", False)),
+                "autopay": bool(item.get("autopay") or item.get("scheduled_autopay_date")),
+                "estimate": False,
+            }
+
+        def recurring_row(item) -> dict:
+            return {
+                "id": f"{item.get('id')}:{item.get('due_date')}",
+                "label": str(item.get("name") or recurring_names.get(str(item.get("id")), "")),
+                "kind": str(item.get("kind") or "recurring"),
+                "amount": float(item.get("amount") or 0),
+                "date": item.get("due_date"),
+                "autopay": bool(item.get("autopay")),
+            }
+
+        def is_recorded(item) -> bool:
+            return (str(item.get("id")), str(item.get("due_date"))) in recorded
+
+        def bill_month(item):
+            """Month a bill is due in; bills without a due date use their period."""
+            due = str(item.get("due_date") or "")
+            if len(due) >= 7 and due[4] == "-":
+                try:
+                    return int(due[:4]), int(due[5:7])
+                except ValueError:
+                    pass
+            try:
+                return int(item["paid_year"]), int(item["paid_month"])
+            except (KeyError, TypeError, ValueError):
+                return None
+
+        def tracking_start(recurring_id: str) -> str:
+            for rule in self.recurring_expenses:
+                if str(rule.get("id")) != recurring_id:
+                    continue
+                text = str(rule.get("reimbursement_tracking_start_date") or "")
+                if not text:
+                    try:
+                        text = self._recurring_tracking_start(rule)
+                    except (KeyError, ValueError):
+                        return ""
+                return text
+            return ""
+
+        # ---- paid in the month (by payment date) ----
+        paid_bills = []
+        for item in self.expenses:
+            if not item.get("paid") or item.get("is_placeholder"):
+                continue
+            day = self._bill_cash_date(item)
+            if day and day.startswith(prefix):
+                paid_bills.append(bill_row(item, day))
+        paid_recurring = []
+        for row in getattr(self, "recurring_payments", []):
+            day = str(row.get("payment_date") or "")
+            if row.get("already_recorded") or not day.startswith(prefix):
+                continue
+            recurring_id = str(row.get("recurring_id"))
+            paid_recurring.append({
+                "id": f"{recurring_id}:{row.get('due_date')}",
+                "label": recurring_names.get(recurring_id, ""),
+                "amount": float(row.get("amount") or 0),
+                "date": day,
+            })
+        paid_bills.sort(key=lambda row: (str(row["date"]), row["category"]), reverse=True)
+        paid_recurring.sort(key=lambda row: (str(row["date"]), row["label"]), reverse=True)
+
+        # ---- open in the month ----
+        open_bills: list[dict] = []
+        open_recurring: list[dict] = []
+        if relation == "future":
+            forecast_row = next(
+                (row for row in self.forecast(offset) if (row["year"], row["month"]) == target),
+                None,
+            )
+            if forecast_row:
+                for name, amount in (forecast_row.get("categories") or {}).items():
+                    open_bills.append({
+                        "id": f"forecast:{name}", "category_id": None, "category": str(name),
+                        "provider": "", "amount": float(amount), "date": None,
+                        "is_placeholder": False, "autopay": False, "estimate": True,
+                    })
+                for item in forecast_row.get("recurring_items") or []:
+                    if not is_recorded(item):
+                        open_recurring.append(recurring_row(item))
+        else:
+            if relation == "current":
+                open_bills = [
+                    bill_row(item, item.get("due_date")) for item in self.current_month_unpaid_bills()
+                ]
+            else:
+                open_bills = [
+                    bill_row(item, item.get("due_date")) for item in self.expenses
+                    if not item.get("paid", False) and bill_month(item) == target
+                ]
+            for item in self.recurring_month_items(year, month):
+                if is_recorded(item):
+                    continue
+                if relation == "past":
+                    # Never report years of charges from before Billy started tracking them.
+                    start = tracking_start(str(item.get("id")))
+                    if not start or str(item.get("due_date")) < start:
+                        continue
+                open_recurring.append(recurring_row(item))
+        open_bills.sort(key=lambda row: (row["date"] is None, str(row["date"] or ""), row["category"]))
+        open_recurring.sort(key=lambda row: (str(row["date"] or ""), row["label"]))
+
+        # ---- available capital: balance + expected income - everything open until the month ----
+        capital = None
+        balances = self.account_balances(today)
+        if balances["configured"] and balances["total"] is not None:
+            bills_cents = recurring_cents = income_cents = 0
+            if target >= current:
+                seen: set[str] = set()
+                for item in self.expenses:
+                    if item.get("paid", False):
+                        continue
+                    when = bill_month(item)
+                    if when is not None and when <= current:
+                        seen.add(str(item.get("id")))
+                        bills_cents += cents(item.get("amount"))
+                for row in self.current_month_unpaid_bills():
+                    if str(row.get("id")) not in seen:
+                        seen.add(str(row.get("id")))
+                        bills_cents += cents(row.get("amount"))
+                for item in self.recurring_month_items(today.year, today.month):
+                    if not is_recorded(item):
+                        recurring_cents += cents(item.get("amount"))
+                if offset > 0:
+                    for row in self.forecast(offset):
+                        if (row["year"], row["month"]) > target:
+                            continue
+                        bills_cents += cents(row.get("bill_total"))
+                        for item in row.get("recurring_items") or []:
+                            if not is_recorded(item):
+                                recurring_cents += cents(item.get("amount"))
+                for row in self.income_forecast_monthly_totals(max(0, offset)):
+                    if current <= (row["year"], row["month"]) <= target:
+                        income_cents += cents(row.get("total"))
+            else:
+                for item in self.expenses:
+                    if item.get("paid", False):
+                        continue
+                    when = bill_month(item)
+                    if when is not None and when <= target:
+                        bills_cents += cents(item.get("amount"))
+            balance_cents = cents(balances["total"])
+            capital = {
+                "available": _value(balance_cents + income_cents - bills_cents - recurring_cents),
+                "accounts": [
+                    {"id": row["id"], "name": row["name"], "balance": row["balance"]}
+                    for row in balances["accounts"] if row["balance"] is not None
+                ],
+                "balance_total": _value(balance_cents),
+                "expected_income": _value(income_cents),
+                "open_bills": _value(bills_cents),
+                "open_recurring": _value(recurring_cents),
+            }
+
+        return {
+            "year": year,
+            "month": month,
+            "relation": relation,
+            "as_of": today.isoformat(),
+            "paid": {
+                "total": _value(sum(cents(row["amount"]) for row in paid_bills + paid_recurring)),
+                "bills": paid_bills,
+                "recurring": paid_recurring,
+            },
+            "open": {
+                "total": _value(sum(cents(row["amount"]) for row in open_bills + open_recurring)),
+                "bills": open_bills,
+                "recurring": open_recurring,
+                "estimated": relation == "future",
+            },
+            "capital": capital,
+        }

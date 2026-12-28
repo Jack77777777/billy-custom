@@ -215,6 +215,21 @@ A bill can mark itself as paid on its due date. This also works after a Home Ass
 - **Single bill:** tick **Exclude from estimates** in the bill form to keep one outlier (for example a one-off back payment) out of the estimate of the next amounts. The other bills of the type still count.
 - Existing bills are never changed when you switch the setting of a bill type. Placeholder bills in *Forecast* mode estimate from the bills of the type and only respect the box on the individual bills.
 
+## Month details in the overview chart
+
+Tap or click a month in the chart on the Overview to see its details. Below the totals by bill type there are three folds (closed by default):
+
+- **Total paid:** bills paid in that month (by payment date) plus recurring expenses recorded as paid in that month. Open the fold to see every item.
+- **Total open:** bills and recurring expenses of that month that are still open. For the current month this is the same list as *Unpaid this month*; for past months it is the unpaid bills of that month and the recurring charges that were never recorded (only those after Billy started tracking them). For **future months** the figures are the forecast: the estimated bills per bill type plus the exact recurring charges.
+- **Available capital:** current total balance of all accounts + expected income − open bills − open recurring expenses, each *until the end of that month*. Open the fold to see the balance of every account, the total balance and the three adjustments. The fold is hidden while no account exists.
+
+Notes on the calculation:
+
+- Open bills until a month are the unpaid bills due up to the current month (overdue ones included, bills that pay themselves on the due date included) plus the forecast bills of the months after the current one. A bill that was already issued for a later month is therefore covered by that month's forecast and not counted twice.
+- Expected income starts with the current month and follows the income line of the chart (received income is already in the balance).
+- Recurring expenses count from the current month on; recurring charges that were never recorded in earlier months are not subtracted.
+- The balance is the current one; nothing is projected from past months.
+
 ## Spending totals per bill type
 
 In **Bills**, the **Spending by bill type** report lets you select a bill
@@ -361,7 +376,7 @@ When a new parser version is published, its feedback starts from zero. Votes for
 
 Billy ships eight supported dashboard widgets alongside the `/billy` sidebar application. They share the Billy WebSocket backend rather than duplicating business logic.
 
-The widget pack is registered automatically via `/bill_tracker/billy-lovelace.js?v=0.20.10-r1`. No manual resource URLs are required for a storage-mode installation. Existing legacy cards remain compatible via the separately registered `/bill_tracker/bill-tracker-card.js?v=0.20.10-r1` host until Billy 1.0.0.
+The widget pack is registered automatically via `/bill_tracker/billy-lovelace.js?v=0.20.11-r1`. No manual resource URLs are required for a storage-mode installation. Existing legacy cards remain compatible via the separately registered `/bill_tracker/bill-tracker-card.js?v=0.20.11-r1` host until Billy 1.0.0.
 
 Available cards:
 

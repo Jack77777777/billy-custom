@@ -254,3 +254,30 @@ def test_new_bills_follow_the_estimate_exclusion_of_their_bill_type(manager):
     manager.categories[0]["exclude_from_estimates"] = False
     stored = next(row for row in manager.expenses if row["id"] == inherited["id"])
     assert stored["exclude_from_estimates"] is True
+
+
+def test_month_overview_runs_on_a_real_manager(manager):
+    """The aggregation works with the real forecast, recurring and account code, not only with stand-ins."""
+    today = manager.clock.value.date()
+    manager.payers = [{"id": "owner", "name": "Owner"}]
+    payer = "owner"
+    run(manager.async_add_account(
+        name="Giro", account_type="checking", opening_balance=1000,
+        opening_date="2026-01-01", payer_id=payer, make_default=True,
+    ))
+    paid = add(manager, paid=True, payment_date="2026-10-03", amount=80)
+    open_bill = add(manager, due_date="2026-10-25", amount=120)
+    result = manager.month_overview(2026, 10, as_of=today)
+    assert result["relation"] == "current"
+    assert [row["id"] for row in result["paid"]["bills"]] == [paid["id"]]
+    assert result["paid"]["total"] == 80
+    assert [row["id"] for row in result["open"]["bills"]] == [open_bill["id"]]
+    assert result["open"]["total"] == 120
+    assert result["capital"]["balance_total"] == 920
+    assert result["capital"]["open_bills"] == 120
+    assert result["capital"]["available"] == 800
+    later = manager.month_overview(2027, 1, as_of=today)
+    assert later["relation"] == "future" and later["open"]["estimated"] is True
+    assert later["capital"]["balance_total"] == 920
+    earlier = manager.month_overview(2026, 9, as_of=today)
+    assert earlier["relation"] == "past" and earlier["paid"]["total"] == 0
