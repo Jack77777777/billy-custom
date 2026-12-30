@@ -3131,7 +3131,10 @@ class BillTrackerManager(IncomeMixin, AccountMixin):
             occurrence = self._recurring_occurrence(item, index)
         return result
 
-    def _recurring_progress(self, item: dict[str, Any], today: date) -> tuple[int, int | None]:
+    def _recurring_progress(
+        self, item: dict[str, Any], today: date, settled: set[str] | frozenset[str] = frozenset(),
+    ) -> tuple[int, int | None]:
+        """Installments that are behind us: earlier due dates, plus today's if it is recorded."""
         count = item.get("installment_count")
         if count is None:
             return 0, None
@@ -3139,7 +3142,9 @@ class BillTrackerManager(IncomeMixin, AccountMixin):
         elapsed = 0
         for index in range(total):
             occurrence = self._recurring_occurrence(item, index)
-            if occurrence is None or occurrence >= today:
+            if occurrence is None or occurrence > today:
+                break
+            if occurrence == today and occurrence.isoformat() not in settled:
                 break
             elapsed += 1
         return elapsed, max(0, total - elapsed)
@@ -3376,17 +3381,22 @@ class BillTrackerManager(IncomeMixin, AccountMixin):
 
     def _public_recurring_expense(self, item: dict[str, Any]) -> dict[str, Any]:
         today = date.today()
+        payments = [
+            payment for payment in getattr(self, "recurring_payments", [])
+            if payment.get("recurring_id") == item.get("id")
+        ]
+        # A charge that is due today and already recorded is done: it counts as paid and the
+        # next charge is the following one, instead of waiting for midnight.
+        settled = {str(payment.get("due_date")) for payment in payments}
         next_due = self._next_recurring_due(item, today) if item.get("active", True) else None
-        elapsed, remaining = self._recurring_progress(item, today)
+        if next_due == today and today.isoformat() in settled:
+            next_due = self._next_recurring_due(item, today + timedelta(days=1))
+        elapsed, remaining = self._recurring_progress(item, today, settled)
         status = "active"
         if not bool(item.get("active", True)):
             status = "inactive"
         elif next_due is None:
             status = "ended"
-        payments = [
-            payment for payment in getattr(self, "recurring_payments", [])
-            if payment.get("recurring_id") == item.get("id")
-        ]
         paid_cents = sum(_cents(payment["amount"]) for payment in payments)
         total_amount = item.get("total_amount")
         remaining_amount = (

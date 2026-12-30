@@ -345,3 +345,76 @@ def test_migration_rejects_ambiguous_boolean_reconciliation_values():
     manager.recurring_payments = [{**record, "already_recorded": "false"}]
     with pytest.raises(ValueError, match="reconciliation flag"):
         manager._migrate_recurring_payments()
+
+
+# ---------------------------------------------------------------- due today and already recorded
+def freeze(monkeypatch, year, month, day):
+    class FixedDate(date):
+        @classmethod
+        def today(cls):
+            return cls(year, month, day)
+
+    monkeypatch.setitem(ns, "date", FixedDate)
+    return FixedDate
+
+
+def tax_plan(manager):
+    rule = manager._normalize_recurring_payload(
+        name="Tax", kind="installment", amount=2000, interval_months=1,
+        start_date="2026-11-30", end_date=None, auto_renew=False, renewal_interval_months=12,
+        installment_count=4, payer_id="owner", provider="Revenue",
+    )
+    rule["id"] = "mortgage-1"
+    manager.recurring_expenses = [rule]
+    return rule
+
+
+def test_installment_due_today_counts_as_soon_as_its_payment_is_recorded(monkeypatch):
+    freeze(monkeypatch, 2026, 12, 30)
+    manager, account, _ = setup()
+    rule = tax_plan(manager)
+    before = manager._public_recurring_expense(rule)
+    assert before["next_due_date"] == "2026-12-30", "due today and not recorded yet: still the next charge"
+    assert (before["installments_elapsed"], before["remaining_installments"]) == (1, 3)
+    assert before["paid_installments"] == 0
+    pay(manager, account["id"], due="2026-12-30", on="2026-12-30", amount=2000)
+    after = manager._public_recurring_expense(rule)
+    assert (after["installments_elapsed"], after["remaining_installments"]) == (2, 2), "2/4, 2 installments left"
+    assert after["next_due_date"] == "2027-01-30", "the next charge is the following one"
+    assert after["paid_installments"] == 1
+    assert after["remaining_amount"] == 4000
+    assert after["status"] == "active"
+
+
+def test_a_recorded_payment_of_another_date_does_not_move_todays_charge(monkeypatch):
+    freeze(monkeypatch, 2026, 12, 30)
+    manager, account, _ = setup()
+    rule = tax_plan(manager)
+    pay(manager, account["id"], due="2026-11-30", on="2026-12-01", amount=2000)
+    state = manager._public_recurring_expense(rule)
+    assert state["next_due_date"] == "2026-12-30"
+    assert (state["installments_elapsed"], state["remaining_installments"]) == (1, 3)
+
+
+def test_the_last_installment_ends_the_plan_on_the_day_it_is_recorded(monkeypatch):
+    freeze(monkeypatch, 2027, 2, 28)
+    manager, account, _ = setup()
+    rule = tax_plan(manager)
+    waiting = manager._public_recurring_expense(rule)
+    assert waiting["status"] == "active" and waiting["next_due_date"] == "2027-02-28"
+    pay(manager, account["id"], due="2027-02-28", on="2027-02-28", amount=2000)
+    done = manager._public_recurring_expense(rule)
+    assert done["status"] == "ended" and done["next_due_date"] is None
+    assert (done["installments_elapsed"], done["remaining_installments"]) == (4, 0)
+
+
+def test_open_ended_charge_due_today_moves_on_once_recorded(monkeypatch):
+    freeze(monkeypatch, 2026, 12, 2)
+    manager, account, rule = setup()
+    rule["start_date"] = "2026-02-02"
+    rule["end_date"] = None
+    assert manager._public_recurring_expense(rule)["next_due_date"] == "2026-12-02"
+    pay(manager, account["id"], due="2026-12-02", on="2026-12-02", amount=800)
+    state = manager._public_recurring_expense(rule)
+    assert state["next_due_date"] == "2027-01-02"
+    assert state["remaining_installments"] is None

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.20.12 (custom fork)
+
+- Recurring expenses: an installment that is due today and already recorded as paid now counts immediately. The *Recurring* tab shows e.g. `2/4 · 2 installments left` and moves *Next charge* to the following date (the last installment ends the plan on the day it is recorded). Before, the display counted by date only and waited until midnight, so a payment recorded on the due date still showed `1/4 · 3 left` and the same date as next charge. An unrecorded charge due today stays the next charge, as before.
+- Version bump so browsers reload the changed frontend files.
+
 ## 0.20.11 (custom fork)
 
 - Overview chart: the month detail now has three folds. **Total paid** (bills paid in that month plus recurring expenses recorded as paid), **Total open** (open bills plus open recurring expenses; for future months the forecast) and **Available capital** (current total balance + expected income − open bills − open recurring expenses, each until that month). Each fold lists its items; the capital fold shows the balance of every account, the total balance and the three adjustments. Folds stay open while you switch months, and the figures reload when the data changes.
