@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.20.13 (custom fork)
+
+- Sensor `sensor.bill_tracker_total`: new attribute `recently_created_bills` (bills created in the last 24 hours, newest first, at most 20; with id, category, provider, amount, due date, creation time, paid, provisional and autopay flags). Automations that notify about new bills should use it instead of comparing `current_month_unpaid_bills`, whose content changes at midnight on the 1st and made every open bill of the new month look new. The user guide has a ready-made automation.
+- Version bump so browsers reload the changed frontend files.
+
 ## 0.20.12 (custom fork)
 
 - Recurring expenses: an installment that is due today and already recorded as paid now counts immediately. The *Recurring* tab shows e.g. `2/4 · 2 installments left` and moves *Next charge* to the following date (the last installment ends the plan on the day it is recorded). Before, the display counted by date only and waited until midnight, so a payment recorded on the due date still showed `1/4 · 3 left` and the same date as next charge. An unrecorded charge due today stays the next charge, as before.

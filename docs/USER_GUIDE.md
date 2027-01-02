@@ -230,6 +230,47 @@ Notes on the calculation:
 - Recurring expenses count from the current month on; recurring charges that were never recorded in earlier months are not subtracted.
 - The balance is the current one; nothing is projected from past months.
 
+## Notify about new bills
+
+The sensor `sensor.bill_tracker_total` has the attribute `recently_created_bills`: the bills created in the last 24 hours (newest first, at most 20) with `id`, `category`, `provider`, `amount`, `due_date`, `created_at`, `paid`, `is_placeholder` and `autopay`. It does not depend on the calendar month, so it is the right source for a notification.
+
+Do **not** use `current_month_unpaid_bills` for this: that list switches to the next month at midnight on the 1st, so every bill of the new month looks new at that moment.
+
+```yaml
+alias: Billy - New bill
+triggers:
+  - trigger: state
+    entity_id: sensor.bill_tracker_total
+    attribute: recently_created_bills
+conditions:
+  - condition: template
+    value_template: >-
+      {{ trigger.from_state is not none
+         and trigger.from_state.state not in ['unavailable', 'unknown'] }}
+actions:
+  - variables:
+      old_ids: >-
+        {{ (trigger.from_state.attributes.recently_created_bills | default([], true))
+           | map(attribute='id') | list }}
+      new_bills: >-
+        {{ (trigger.to_state.attributes.recently_created_bills | default([], true))
+           | rejectattr('id', 'in', old_ids) | rejectattr('is_placeholder') | list }}
+  - condition: template
+    value_template: '{{ new_bills | count > 0 }}'
+  - action: notify.send_message
+    target:
+      entity_id: notify.your_notifier
+    data:
+      title: New bill
+      message: >-
+        {% for bill in new_bills -%}
+        {{ bill.category }}{% if bill.provider %} ({{ bill.provider }}){% endif %}: {{ bill.amount }} EUR
+        {%- if bill.due_date %} (due {{ bill.due_date }}){% endif %}
+        {% endfor %}
+```
+
+Remove `| rejectattr('is_placeholder')` if you also want to hear about provisional bills that Billy generates for a new month.
+
 ## Spending totals per bill type
 
 In **Bills**, the **Spending by bill type** report lets you select a bill
@@ -376,7 +417,7 @@ When a new parser version is published, its feedback starts from zero. Votes for
 
 Billy ships eight supported dashboard widgets alongside the `/billy` sidebar application. They share the Billy WebSocket backend rather than duplicating business logic.
 
-The widget pack is registered automatically via `/bill_tracker/billy-lovelace.js?v=0.20.12-r1`. No manual resource URLs are required for a storage-mode installation. Existing legacy cards remain compatible via the separately registered `/bill_tracker/bill-tracker-card.js?v=0.20.12-r1` host until Billy 1.0.0.
+The widget pack is registered automatically via `/bill_tracker/billy-lovelace.js?v=0.20.13-r1`. No manual resource URLs are required for a storage-mode installation. Existing legacy cards remain compatible via the separately registered `/bill_tracker/bill-tracker-card.js?v=0.20.13-r1` host until Billy 1.0.0.
 
 Available cards:
 

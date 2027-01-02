@@ -1173,6 +1173,39 @@ class BillTrackerManager(IncomeMixin, AccountMixin):
         target.clear()
         target.update(item)
 
+    def recently_created_bills(
+        self, hours: int = 24, limit: int = 20, now: datetime | None = None,
+    ) -> list[dict[str, Any]]:
+        """Bills created in the last ``hours`` hours, newest first.
+
+        Unlike ``current_month_unpaid_bills`` this does not depend on the calendar month, so an
+        automation can tell a really new bill from the list changing at the turn of the month.
+        """
+        moment = now or dt_util.now()
+        cutoff = moment - timedelta(hours=hours)
+        rows = []
+        for item in self.expenses:
+            try:
+                created = datetime.fromisoformat(str(item.get("created_at") or ""))
+            except ValueError:
+                continue
+            if created.astimezone() < cutoff:
+                continue
+            rows.append((created.astimezone(), {
+                "id": item["id"],
+                "category_id": item.get("category_id"),
+                "category": str((self.category(item.get("category_id")) or {}).get("name", "")),
+                "provider": str(item.get("provider") or ""),
+                "amount": item.get("amount"),
+                "due_date": item.get("due_date"),
+                "created_at": str(item.get("created_at") or ""),
+                "paid": bool(item.get("paid", False)),
+                "is_placeholder": bool(item.get("is_placeholder", False)),
+                "autopay": bool(item.get("scheduled_autopay_date")),
+            }))
+        rows.sort(key=lambda pair: pair[0], reverse=True)
+        return [row for _, row in rows[: max(0, int(limit))]]
+
     def current_month_unpaid_bills(self) -> list[dict[str, Any]]:
         """Compact local-month checklist shared by HA attributes and the frontend."""
         today = dt_util.now().date()

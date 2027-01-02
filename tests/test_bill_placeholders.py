@@ -312,6 +312,8 @@ def test_sensor_exposes_local_month_list_count_and_total(manager):
     assert attributes["current_month_unpaid_count"] == 1
     assert attributes["current_month_unpaid_total"] == 42
     assert attributes["current_month_unpaid_bills"][0]["is_placeholder"] is True
+    recent = attributes["recently_created_bills"]
+    assert len(recent) == 1 and recent[0]["is_placeholder"] is True, "a generated provisional bill counts as newly created"
 
 
 def test_backup_and_csv_preserve_provisional_identity_and_csv_real_bill_promotes(manager):

@@ -281,3 +281,28 @@ def test_month_overview_runs_on_a_real_manager(manager):
     assert later["capital"]["balance_total"] == 920
     earlier = manager.month_overview(2026, 9, as_of=today)
     assert earlier["relation"] == "past" and earlier["paid"]["total"] == 0
+
+
+def test_recently_created_bills_do_not_depend_on_the_month(manager):
+    from datetime import datetime, timedelta
+
+    now = datetime.now().astimezone()
+
+    def created(bill, age):
+        row = next(item for item in manager.expenses if item["id"] == bill["id"])
+        row["created_at"] = (now - age).isoformat(timespec="seconds") if age is not None else "not a date"
+        return bill["id"]
+
+    newest = created(add(manager, due_date="2027-01-10", provider="Stadtwerke"), timedelta(minutes=5))  # due in another month
+    earlier = created(add(manager, due_date="2026-10-20"), timedelta(hours=20))
+    old = created(add(manager, due_date="2026-10-21"), timedelta(days=3))
+    created(add(manager, due_date="2026-10-22"), None)                                                    # unreadable timestamp
+
+    rows = manager.recently_created_bills(now=now)
+    assert [row["id"] for row in rows] == [newest, earlier], "only the last 24 hours, newest first"
+    assert rows[0]["provider"] == "Stadtwerke" and rows[0]["due_date"] == "2027-01-10"
+    assert rows[0]["paid"] is False and rows[0]["is_placeholder"] is False and rows[0]["autopay"] is False
+    assert rows[0]["created_at"] and rows[0]["category"] and rows[0]["amount"] == 80
+    assert [row["id"] for row in manager.recently_created_bills(hours=24 * 7, now=now)] == [newest, earlier, old]
+    assert [row["id"] for row in manager.recently_created_bills(limit=1, now=now)] == [newest]
+    assert manager.recently_created_bills(limit=0, now=now) == []

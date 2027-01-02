@@ -82,4 +82,6 @@ class BillTrackerSensor(SensorEntity):
         summary["current_month_unpaid_bills"] = unpaid
         summary["current_month_unpaid_count"] = len(unpaid)
         summary["current_month_unpaid_total"] = round(sum(x["amount"] for x in unpaid), 2)
+        # Independent of the month, so automations can notify about really new bills only.
+        summary["recently_created_bills"] = self.manager.recently_created_bills()
         return summary
